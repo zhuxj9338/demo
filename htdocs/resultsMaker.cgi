@@ -452,59 +452,18 @@ EOH
  print "<TR $BGCOLOR><TH COLSPAN=3>RUNTIME REPLACEMENTS</TH></TR>\n";
  $content=replaceData($content,$FOUND,\@runtime_array);
 
-
-#foreach $element (reverse sort keys %HL7_TR_RUNTIME) {
-#	undef $DATA;
-#	$DATA=$FOUND->get($element);
-#	print "<TR><TH ALIGN=LEFT>$element</TH>";
-#	if($DATA) {
-#		$content =~ s/\$$element/$DATA/g;
-#		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
-#	} 
-#} #EndForEach
-
-#print "<TR><TH COLSPAN=2>INLINE EVAL</TH></TR>\n";
-# eval "\$content=\"$content\";";
-
-#if( $content =~ /START_CODE\[(.*)\]END_CODE/ ) {
-#     $code=$1;
-#     $value = eval $code;
-#     $content =~ s/START_CODE\[($code)END_CODE/$value/g;
-#     print "<TR><TH ALIGN=LEFT>$code</TH><TD>$value</TD></TR>\n";
-#}
-
-#while( $content =~ /CODE\(.*\)/ ) {
-#     print "<TR><TH ALIGN=LEFT>$1</TH><TD>WILL EVAL</TD></TR>\n";
-#}
-
-
-# Process all replacements on HL7_TR_GLOBAL
-#for( $k = 0; $k < scalar(@HL7_TR_GLOBAL); $k++ ) {
-#	$element = @HL7_TR_GLOBAL[$k];
-#	undef $DATA;
-#	$DATA=$FOUND->get($element);
-#	if($DATA) {
-#		$content =~ s/\$$element/$DATA/g;
-#		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
-#	}
-#}
-# Process all replacements on HL7_TR_SUB_KEYS
-#for( $k = 0; $k < scalar(@HL7_TR_SUB_KEYS); $k++ ) {
-#	$element = @HL7_TR_SUB_KEYS[$k];
-#	undef $DATA;
-#	$DATA=$FOUND->get($element);
-#	if($DATA) {
-#		$content =~ s/\$$element/$DATA/g;
-#		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
-#	}
-#}
+ ## Cleanup unresolved
+ print "<TR $BGCOLOR><TH COLSPAN=3>CLEAN UP UNRESOLVED REPLACEMENTS</TH></TR>\n";
+ $content=cleanupData($content,$FOUND,\@HL7_TR_GLOBAL);
+ $content=cleanupData($content,$FOUND,\@HL7_TR_SUB_KEYS);
+ $content=cleanupData($content,$FOUND,\@runtime_array);
 
 print <<EOH;
 </TABLE>
 </TD></TR>
 EOH
 
-$DEBUG=1;
+# $DEBUG=1;
 
 if ( $DEBUG >=1 ) {
 print <<EOH;
@@ -518,7 +477,7 @@ $next = &getNextSpoolNum($GW_SPOOL);
 
 # Content now is ready for output
 $outputfilename = "$GW_SPOOL/$next.$RESULT_FILES{$DATASOURCE_CATEGORY}";
-open(OUT,">$$outputfilename");
+open(OUT,">$outputfilename");
 print OUT $content;
 close(OUT);
 
@@ -578,6 +537,28 @@ sub replaceData {
 
 }
 
+
+sub cleanupData {
+
+ local($CONTENT,$DATAHOLDER,$ARRAY_REF) = @_;
+
+ local($element,$DATA);
+
+ foreach $element (reverse sort @{ $ARRAY_REF }) {
+	undef $DATA;
+	$replaced=0;
+	while( $CONTENT =~ /\$$element/ ) {
+		$CONTENT =~ s/\$$element//;
+		$replaced++;
+	}
+	print "<TR><TD ALIGN=LEFT>$element</TD><TD>$replaced</TD><TD>CLEANUP</TD></TR>\n" if( $replaced >= 1 );
+ } #EndForEach
+
+ return $CONTENT;
+
+}
+
+
 ##
 # Will Execute a command, return 0 for Success, any other value for error
 # $result will contain the standard output and error of the executed command
@@ -590,8 +571,4 @@ sub execute {
  else {  return 0; }
 } #EndSub Execute
 
-
-sub test {
-
-} #EndSub
 
