@@ -16,6 +16,10 @@ case "$1" in
 		        makeSpool $spoolName
 		done
 
+                if [ -f /usr/local/named/sbin/named ]; then
+                  /usr/local/named/sbin/named
+                fi
+
 
 	;;
 	stop)
@@ -23,15 +27,16 @@ case "$1" in
 		for spoolName in $SPOOLS; do
 		        stopSpool $spoolName
 		done
+
+                if [ -f /usr/local/named/etc/named.pid ]; then
+                  kill -TERM `cat /usr/local/named/etc/named.pid`
+                fi
+
 	;;
 	*)
 		echo "$0 [ start | stop ]"
 	;;
 esac
-
-if [ -f /global/vendor/apache/demo/scripts/named ]; then
- /global/vendor/apache/demo/scripts/named $1
-fi
 
 if [ -f /global/vendor/apache/demo/scripts/apache ]; then
  /global/vendor/apache/demo/scripts/apache $1
