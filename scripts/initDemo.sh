@@ -1,25 +1,13 @@
-#!/bin/ksh
+#!/bin/sh
 
-DEMO_PROFILE=/global/vendor/apache/demo/demo.profile
-
-if [ -f $DEMO_PROFILE ]; then
-   . $DEMO_PROFILE
-else
-   echo "Failed to initiate Demo Control Environment: missing file $DEMO_PROFILE"
-   exit 1
-fi
+DEMO_INIT=/global/vendor/apache/demo/scripts/initDemo.ksh
 
 case "$1" in
 	start)
-		echo "Starting Spools"
-		for spoolName in $SPOOLS; do
-		        makeSpool $spoolName
-		done
-
-
+		echo "$DEMO_INIT $1" | su - root 
 	;;
 	stop)
-		echo "Stopping"
+		echo "$DEMO_INIT $1" | su - root 
 	;;
 	*)
 		echo "$0 [ start | stop ]"

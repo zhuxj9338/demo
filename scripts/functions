@@ -9,13 +9,8 @@ function stopSpool {
 		return
 	fi
 
-	if [ -z $2 ]; then
-		echo "Require User name"
-		return
-	fi
-
 	SPOOLNAME=$1
-	USER=$2
+	USER=`echo $SPOOLNAME | awk -F\. '{ print $1}'`
 
 	SPOOLDIR=$SPOOL_HOME/$SPOOLNAME
 
@@ -24,7 +19,7 @@ function stopSpool {
        		CONFIRM=`ps -ef | grep $USER | grep $PID | grep -v grep | awk '{ print $2 }'`
 
 		if [ $PID = $CONFIRM ]; then
-		   echo "Stopping Job Runner ($PID)"
+		   echo "Stopping Job Runner In Spool $SPOOLNAME for User $USER PID ($PID)"
 		   kill -TERM $PID
 		   sleep 1
 		fi

@@ -26,6 +26,7 @@ $RESULT_DIR   = $GWHOME."/data";
                                 "*","LAB");   # Make a default entry
 
 
+$STATUS_FILE="/tmp/envcontrol.status";
 
 
 ##
@@ -39,6 +40,7 @@ $CP = "/usr/bin/cp";
 $LS='/bin/ls ';
 
 $runGwProc="/global/vendor/apache/demo/scripts/runGwProc ";
+$RELOAD_DEMO="/global/vendor/apache/demo/scripts/reloadDemo.sh ";
 
 $INIT="/usr/sbin/init ";
 

@@ -26,21 +26,34 @@ print &PrintHeader();
 ##
 $EVENT=$in{EVENT};
 
-%VALID_EVENTS= (
+%DISPLAY_EVENTS= (
 		"NONE","NONE",
+		"SHOW_RELOAD_STATUS","Reload Status",
                 "REBOOT","Reboot the Server",
 		"HALT","Shutdown the Server",
 		"RELOAD","Reload and Reset The Demo Environment"
 		 );
 
+%VALID_EVENTS= (
+		"NONE","NONE",
+		"SHOW_RELOAD_STATUS","Reload Status",
+                "REBOOT","Reboot the Server",
+		"HALT","Shutdown the Server",
+		"RELOAD","Reload and Reset The Demo Environment",
+                "CONFIRMED_REBOOT","Server Reboot",
+		"CONFIRMED_HALT","Server Shutdown",
+		"CONFIRMED_RELOAD","Demo data reload"
+		 );
+
 %EVENT_ACTION= (
 		"NONE","&noop()",
+                "SHOW_RELOAD_STATUS",	"&RELOAD_STATUS();",
                 "REBOOT",	"&confirmEvent()",
 		"HALT",		"&confirmEvent()",
 		"RELOAD",	"&confirmEvent()",
                 "CONFIRMED_REBOOT","&CONFIRMED_REBOOT();",
-		"CONFIRMED_HALT","print \"$EVENT\";",
-		"CONFIRMED_RELOAD","print \"$EVENT\";"
+		"CONFIRMED_HALT","&CONFIRMED_HALT();",
+		"CONFIRMED_RELOAD","&CONFIRMED_RELOAD();"
 		 );
 
 %EVENT_TEXT= (
@@ -146,7 +159,7 @@ print <<EOH;
 <FORM ACTION="$ENV{SCRIPT_NAME}"  METHOD=GET NAME="ENVCONTROL">
 <SELECT NAME="EVENT">
 EOH
-foreach $k (keys %VALID_EVENTS) {
+foreach $k (keys %DISPLAY_EVENTS) {
 	print "<OPTION VALUE='$k'>$VALID_EVENTS{$k}\n";
 }
 
@@ -201,3 +214,141 @@ print <<EOH;
 EOH
 
 }
+
+
+sub CONFIRMED_HALT {
+
+print <<EOH;
+<HTML>
+<BODY BGCOLOR=WHITE>
+<H2>$VALID_EVENTS{$EVENT}</H2>
+EOH
+
+$CMD="$INIT 0";
+
+$next=&getNextSpoolNum($ROOT_SPOOL);
+&pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
+
+if( $ERRORSTR ) {
+print "<PRE>$ERRORSTR</PRE>";
+} else {
+
+print <<EOH;
+<H4>Shutdown is scheduled</H4>
+EOH
+}
+
+print <<EOH;
+</BODY>
+</HTML>
+EOH
+
+}
+
+
+sub CONFIRMED_RELOAD {
+
+$URL ="$ENV{SCRIPT_NAME}?EVENT=SHOW_RELOAD_STATUS";
+$ANCHOR="<A HREF='$URL'>$VALID_EVENTS{SHOW_RELOAD_STATUS}</A>";
+
+if( -f $STATUS_FILE ) {
+ $msg="<H4>REALOD STATUS FILE EXISTS<H4>";
+ $msg.="Please check that there is Reload in Progress: $ANCHOR ";
+ $meta="<META HTTP-EQUIV=\"refresh\" content=\"10;URL=$URL\">";
+} else {
+
+ $CMD="$RELOAD_DEMO $STATUS_FILE\n";
+ $next=&getNextSpoolNum($ROOT_SPOOL);
+ &pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
+
+ if( $ERRORSTR ) {
+  $msg="<PRE>$ERRORSTR</PRE>";
+ } else {
+   $msg="<H4>$VALID_EVENTS{$EVENT} is now active</H4>";
+   $msg .="\nPlease Wait for the Status Page to load $ANCHOR";
+   $meta="<META HTTP-EQUIV=\"refresh\" content=\"10;URL=$URL\">";
+ }
+
+} #End Sub
+
+print <<EOH;
+<HTML>
+<HEADER>
+$meta
+</HEADER>
+<BODY BGCOLOR=WHITE>
+<H2>$VALID_EVENTS{$EVENT}</H2>
+$msg
+</BODY>
+</HTML>
+EOH
+
+}
+
+
+sub RELOAD_STATUS {
+
+$date = `date`;
+chomp($date);
+
+
+if( -f $STATUS_FILE ) {
+
+
+	$status=`cat $STATUS_FILE`;
+	chomp($status);
+	if( $status =~ /STARTED/ ) {
+		$STS = "COMPLETED";
+		$msg ="The reload is now <B>COMPLETED</B><BR>";
+		$msg .= "\nLast status\n";
+		$msg .= "<HR ALIGN=LEFT WIDTH=50%>$status\n<HR ALIGN=LEFT WIDTH=50%>";
+		$msg .= "Please go ahead and use the system.";
+
+		$CMD="rm $STATUS_FILE\n";
+		$next=&getNextSpoolNum($ROOT_SPOOL);
+		&pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
+	} else {
+	$STS = "WAITING";
+	
+	@STAT=split(/ /,$status);
+	$LSTATUS=$STAT[0].$STAT[1];
+	$count=$in{LAST_COUNT};
+	$count=1 if( ! $count );
+	$last_status=$in{LAST_STATUS};
+
+	if( $last_status eq $LSTATUS ) {
+		$count++;
+	}
+
+	$msg ="<B>Please Wait until the reload is COMPLETED</B><BR>";
+	$msg .= "\nCurrent status ($date)";
+	$msg .= "<HR ALIGN=LEFT WIDTH=50%>$status\n<HR ALIGN=LEFT WIDTH=50%>";
+	$URL ="$ENV{SCRIPT_NAME}?EVENT=SHOW_RELOAD_STATUS&LAST_COUNT=$count&LAST_STATUS=$LSTATUS";
+	$meta="<META HTTP-EQUIV=\"refresh\" content=\"4;URL=$URL\">";
+
+	 for($i=0; $i < $count; $i++) {
+		$msg .= "X";
+	 }
+
+	}
+} else {
+	$STS = "NONE";
+	$msg= "Unable to locate status file.";	
+}
+
+print <<EOH;
+<HTML>
+<HEADER>
+$meta
+</HEADER>
+<BODY BGCOLOR=WHITE>
+<H2>$VALID_EVENTS{$EVENT} - $STS</H2>
+<PRE>
+$msg
+</PRE>
+</BODY>
+</HTML>
+EOH
+
+}
+

@@ -191,6 +191,7 @@ function reloadDemo {
 	
 	# Step 10: Done
 	setStatus "STARTED Demo"
+
 }
 
 # Sanity checks:
