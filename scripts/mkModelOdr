@@ -1,0 +1,414 @@
+#!/bin/ksh
+. /etc/profile
+#. $HOME/.profile
+
+##############  GLOBAL SETTINGS #################
+
+export DATADEV=${DATA:-sybdsk1}
+export DATA_SIZE=${DATASIZE:-200}
+
+export LOGDEV=${LOG:-syblog1}
+export LOG_SIZE=${LOGSIZE:-50}
+
+## Determine sa password based on hostname + sa
+hn=`hostname`
+lhn=`echo $hn | tr [A-Z] [a-z]`
+sapassword="${lhn}sa"
+
+# Use the determined sa password of the one from the environment variable SA_PASSWD
+export SAPASSWD=${SA_PASSWD:-$sapassword}
+
+export SYBASE_DMP=${SYBASE_DUMP:-"/sybdmp"}
+
+APP=${APP:-vOacis}
+export DEPLOY_APPNAME=${DEPLOY_APPNAME:-vOacis}
+export DEPLOY_DIR=${DOC_ROOT:-${CATALINA_HOME}/webapps}
+
+################# FUNCTIONS #######################
+
+function printError {
+        print "${progname}: ${1}: ${2}"
+}
+
+ISQL=" isql -U sa -P $SAPASSWD "
+
+export ISQL
+
+function master_defaultdb {
+
+ echo "Set defaultdb" 
+
+echo "
+use master
+go
+sp_defaultdb sa,master
+go
+" | $ISQL
+
+}
+
+function add_login {
+
+echo "Adding Login ($1)"
+echo "
+use master
+GO
+IF NOT EXISTS (SELECT name
+        FROM syslogins
+        WHERE name = '$1')
+        BEGIN
+ 		sp_addlogin $1,'$2',$3
+        END
+	ELSE
+	BEGIN
+		select 'Account $1 exists already'
+	END
+GO
+" | $ISQL
+
+}
+
+function add_accounts {
+	add_login report  report  tempdb
+	add_login oacisRW  "9RJ0vXMVJ22"  tempdb
+	add_login oacisXO  oacisXO  tempdb
+}
+
+#function add_users {
+#for prodODR
+#sp_adduser oacisRW,oacisRW, backend
+#go
+#sp_adduser oacisXO,oacisXO
+#go
+#}
+
+
+
+function drop_odr {
+
+echo "Dropping old $DB_INIT_DB" 
+echo "
+use master
+go
+drop database $DB_INIT_DB
+go
+" | $ISQL
+
+} #End
+
+function create_odr {
+
+ echo "Creating new $DB_INIT_DB on ${DATADEV} [${DATA_SIZE}] log on ${LOGDEV} [${LOG_SIZE}]" 
+ echo "
+use master
+go
+create database $DB_INIT_DB 
+on ${DATADEV}=${DATA_SIZE} 
+log on ${LOGDEV}=${LOG_SIZE}
+go
+" | $ISQL
+
+}
+
+function set_odr_options {
+
+echo "Set automatic log truncation" 
+
+echo "
+USE master
+go
+EXEC sp_dboption '$DB_INIT_DB','trunc log on chkpt',true
+go
+USE $DB_INIT_DB
+go
+CHECKPOINT
+go
+" | $ISQL
+
+} #End
+
+function add_aliases {
+ echo "Add required Aliases" 
+ echo "
+use $DB_INIT_DB
+go
+sp_addalias $DB_INIT_USER,dbo
+go
+" | $ISQL
+
+} #End
+
+
+function odr_defaultdb {
+ echo "Set defaultdb" 
+ echo "
+use master
+go
+sp_defaultdb sa,$DB_INIT_DB
+go
+" | $ISQL
+}
+
+function install_odr {
+
+ echo "installOdr  (Step 3)" 
+
+ export DB_INIT_USER=sa
+ export DB_INIT_PWD=$SAPASSWD
+
+ cd /global/vendor/oacis/odr/$OA_REV
+ ./bin/installODR sybase/OdrSchema.sql
+
+}
+
+function load_vOacis_core {
+
+echo "Load the vOacis core (loadCore.sh)"
+if [ -d  $DEPLOY_DIR/${DEPLOY_APPNAME}/WEB-INF/Schema ]; then
+	cd $DEPLOY_DIR/${DEPLOY_APPNAME}/WEB-INF/Schema
+	echo "Installing vOacis Core Schema"
+	chmod +x ./loadCore.sh
+	APP=$DEPLOY_APPNAME ./loadCore.sh `cat ./modelNet.core`
+else
+	echo "ERROR where is the vOacis deployment?"
+fi
+
+} 
+
+function load_vOacis_config {
+
+echo "Load the vOacis config (loadConfig.sh)"
+if [ -d  $DEPLOY_DIR/${DEPLOY_APPNAME}/WEB-INF/Schema ]; then
+	cd $DEPLOY_DIR/${DEPLOY_APPNAME}/WEB-INF/Schema
+	echo "Installing vOacis Config Schema"
+	chmod +x ./loadConfig.sh
+	APP=$DEPLOY_APPNAME ./loadConfig.sh `cat ./modelNet.config`
+else
+	echo "ERROR where is the vOacis deployment?"
+fi
+
+} 
+
+function oaLoadCoreTmplts {
+
+ echo "Run oaLoadCoreTmplts  (Step 5)" 
+ echo "use $DB_INIT_DB\ngo\nexec oaLoadCoreTmplts\ngo\n" | $ISQL
+
+}
+
+function oaChangeServTypeCd {
+ echo "oaChangeServTypeCd ($1, $2, $3)"
+ echo "
+use $DB_INIT_DB
+go
+exec oaChangeServTypeCd $1,$2,$3
+go
+" | $ISQL 
+
+} #EndSub
+
+function new_servtypecd {
+
+ echo "new_servtypecd  (Step 6)"
+ oaChangeServTypeCd ALLERGY Alrg Al
+ oaChangeServTypeCd ENCOUNTER Encountr En
+ oaChangeServTypeCd PHARMACY Pharmacy Rx
+
+# echo "use $DB_INIT_DB\ngo\nexec oaChangeServTypeCd ALLERGY ,  Alrg, Al\ngo\n" | $ISQL 
+# echo "use $DB_INIT_DB\ngo\nexec oaChangeServTypeCd ENCOUNTER ,  Encountr, En\ngo\n" | $ISQL 
+# echo "use $DB_INIT_DB\ngo\nexec oaChangeServTypeCd PHARMACY ,  Pharmacy, Rx\ngo\n" | $ISQL 
+
+}
+
+function addModelConfiguration {
+
+echo "Create Code Views"
+cd /home1/users/oacis/installScripts
+./createCodeViews
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage2.1.OdrSchema_vOacisCore.CoreTmplts.codeViews"
+
+echo "Add SDT Rows"
+./addSDTRows
+
+}
+
+function doGenSDT {
+
+echo "GenSDT "
+cd
+/global/$OA_REV/bin/GenSDT
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage2.2.OdrSchema_vOacisCore.CoreTmplts.GenSDT"
+
+}
+
+function queryLoad {
+
+echo "Query Load"
+cd /home1/users/oacis/installScripts
+./odrQueryLoad
+
+}
+
+
+function odrPermissions {
+
+export DB_INIT_USER=sa
+export DB_INIT_PWD=$SAPASSWD
+
+echo "Odr Premissions"
+cd /home1/users/oacis/installScripts
+./addDblPermissions
+./addOrpPermissions
+
+}
+
+
+function loadData {
+echo "Load Data"
+cd /home1/users/oacis/installScripts
+./loadModelData
+./initNextTables 
+}
+
+function unloadPharmacy {
+echo "Unload Pharmacy"
+cd /home1/users/oacis/installScripts
+./unloadModelRxData
+}
+
+
+function dump_db {
+
+DUMP_DEVICE="\"/$SYBASE_DMP/$2\""; export DUMP_DEVICE
+
+if [[ -z ${DUMPDB} ]]; then
+	echo "Will not DUMP DATABASE ($2)"
+else
+ echo "Dumping database $1 to  $DUMP_DEVICE"
+ echo "use master\ngo\ndump database $1 to $DUMP_DEVICE\ngo\n" | $ISQL 
+fi
+
+}
+
+
+function makeOdr {
+
+echo "Start: "`date`
+
+master_defaultdb
+
+drop_odr
+
+create_odr
+
+set_odr_options
+
+add_accounts
+
+add_aliases 
+
+odr_defaultdb
+
+install_odr
+load_vOacis_core
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage1.OdrSchema_vOacisCore"
+
+oaLoadCoreTmplts
+new_servtypecd
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage2.OdrSchema_vOacisCore.CoreTmplts"
+
+addModelConfiguration
+
+doGenSDT
+
+queryLoad
+
+odrPermissions
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage3.OdrSchema_vOacisCore.CoreTmplts.ModelNetConfig"
+
+loadData
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage4.OdrSchema_vOacisCore.CoreTmplts.ModelNetConfig.ModelNetData"
+
+# unloadPharmacy
+
+load_vOacis_config
+
+dump_db $DB_INIT_DB "$DB_INIT_DB.stage5.Complete"
+
+master_defaultdb
+
+echo "Done: "`date`
+
+} 
+
+######################### MAIN ################
+
+##
+# Some checks before invocation
+##
+
+errors=0
+
+
+if [[ -z ${DB_INIT_USER} ]]; then
+        printError "ERROR" "No database user specified or DB_INIT_USER not set."
+        let errors=errors+1
+fi
+
+if [[ -z ${DB_INIT_PWD} ]]; then
+        printError "ERROR" "No database password specified or DB_INIT_PWD not se
+t."
+        let errors=errors+1
+fi
+
+if [[ -z ${DB_INIT_DB} ]]; then
+        printError "ERROR" "No database name was specified or DB_INIT_DB not set
+."
+        let errors=errors+1
+fi
+
+
+if [[ -z ${BAHS_ENV} ]]; then
+        printError "ERROR" "Required BAHS_ENV not set"
+        let errors=errors+1
+fi
+
+if [[ -z ${OA_REV} ]]; then
+        printError "ERROR" "Required OA_REV not set"
+        let errors=errors+1
+fi
+
+if [[ -z ${BAHS_ROOT} ]]; then
+        printError "ERROR" "Required BAHS_ROOT not set"
+        let errors=errors+1
+fi
+
+if [[ -z ${OA_MNET_HOME} ]]; then
+        printError "ERROR" "Required OA_MNET_HOME not set"
+        let errors=errors+1
+fi
+
+if [[ -z ${OA_HOME} ]]; then
+        printError "ERROR" "Required OA_HOME not set"
+        let errors=errors+1
+fi
+
+if [[ $errors -gt 0 ]]; then
+        exit 255
+fi
+
+##
+# Start the work
+##
+
+LOGFILE=/tmp/mkModelOdr.log
+
+echo "Log file: $LOGFILE";
+
+makeOdr 2>&1 | tee $LOGFILE
