@@ -1,0 +1,193 @@
+#!/bin/ksh
+#
+# This script needs to be run as root
+#
+# Shut down the gateway, Catalina and the database, then
+# start the database and reload the modelOdr and modelQueues databases
+# from dump files. Finally restart the gateway and Catalina.
+#
+
+. /global/vendor/apache/demo/demo.profile
+
+
+STATUS_FILE=$1
+if [ -z "$STATUS_FILE" ]
+then
+	export STATUS_FILE=$DEMO_HOME/log/reload_status
+fi
+
+if [ ! -d $DEMO_HOME/log ]
+then
+	su - appsrv -c "mkdir $DEMO_HOME/log"
+fi
+
+LOG_FILE=$DEMO_HOME/log/reload.log
+
+BB_FILES=
+
+
+# Start the gateway
+function startGateway {
+	su - gwmodel -c "ipc.clean"
+	su - gwmodel -c "ProcCtl STARTUP" 
+}
+
+# Stop the gateway
+function stopGateway {
+	su - gwmodel -c "ipcDriver ProcCtl SHUTDOWN" 
+}
+
+# Start Catalina
+function startCatalina {
+	su - appsrv -c $CATALINA_HOME/bin/startup.sh
+}
+
+# Stop Catalina
+function stopCatalina {
+	su - appsrv -c $CATALINA_HOME/bin/shutdown.sh
+}
+
+# Start Sybase
+function startSybase {
+	/etc/init.d/oacis_sybase start
+	/bin/true
+	while [ $? == 0 ]
+	do
+		sleep 5
+		echo "Trying to connect to database"
+		doSaCommand "login attempt" "use modelOdr\ngo\nselect getdate()" | /usr/xpg4/bin/grep -Eq -e 'CT-LIBRARY error' -e 'please wait and try again'
+	done
+	echo "Connected to database"
+}
+
+# Stop Sybase
+function stopSybase {
+	/etc/init.d/oacis_sybase stop
+}
+
+# Execute a database command as 'sa' on the master db
+function doSaCommand {
+	echo "$1"
+	echo "$2"
+	echo "use master\ngo\n$2\ngo\n" | isql -U sa -P $SA_PWD
+}
+
+# Reload Odr
+function reloadOdr {
+ DBNAME=modelOdr
+ doSaCommand "Dropping $DBNAME" \
+	"drop database $DBNAME"
+ doSaCommand "Creating new $DBNAME" \
+	"create database $DBNAME on $DATADEV=$ODRSIZE log on $LOGDEV=$ODRLOGSIZE for load"
+ doSaCommand "Loading data into $DBNAME" \
+	"load database $DBNAME from '$SYBASE_DUMPS/demoOdr'"
+ doSaCommand "Bring $DBNAME online" \
+	"online database $DBNAME"
+# doSaCommand "Add required Aliases" \
+# 	"sp_addalias dblmodel,dbo"
+ doSaCommand "Set automatic log truncation" \
+ 	"EXEC sp_dboption '$DBNAME','trunc log on chkpt',true\ngo\nuse $DBNAME\ngo\ncheckpoint"
+}
+
+# Reload Queues
+function reloadQueues {
+ DBNAME=modelQueues
+ doSaCommand "Dropping $DBNAME" \
+	"drop database $DBNAME"
+ doSaCommand "Creating new $DBNAME" \
+	"create database $DBNAME on $DATADEV=$QUEUESIZE log on $LOGDEV=$QUEUELOGSIZE for load"
+ doSaCommand "Loading data into $DBNAME" \
+	"load database $DBNAME from '$SYBASE_DUMPS/demoQueues'"
+ doSaCommand "Bring $DBNAME online" \
+	"online database $DBNAME"
+# doSaCommand "Add required Aliases" \
+# 	"sp_addalias dblqmgr,dbo"
+ doSaCommand "Set automatic log truncation" \
+ 	"EXEC sp_dboption '$DBNAME','trunc log on chkpt',true\ngo\nuse $DBNAME\ngo\ncheckpoint"
+}
+
+# Remove sequence numbers for queues
+function removeQueuesSequences {
+	rm gwmodel/data/seqNumbers/*
+}
+
+# Remove BB files
+function removeBBFiles {
+	# $1: the file to be removed
+	if [ ! -z "$1" ]
+	then
+		rm ~gwmodel/data/SaveBB/$1
+	fi
+}
+
+# Set status
+function setStatus {
+	echo "$1 `date`"
+	echo "$1 `date`" > $STATUS_FILE
+}
+
+function reloadDemo {
+
+	# Step 1: Stop gateway
+	setStatus "STOPPING Gateway"
+	stopGateway
+
+	# Step 2: Stop catalina
+	setStatus "STOPPING Catalina"
+	stopCatalina
+	
+	# Step 3: restart Sybase
+	setStatus "STOPPING Sybase"
+	stopSybase
+	setStatus "STARTING Sybase"
+	startSybase
+	
+	# Step 4: reload Odr
+	setStatus "RELOADING Odr"
+	reloadOdr
+	
+	# Step 5: reload Queues database
+	setStatus "RELOADING Queues"
+	reloadQueues
+
+	# Step 6: remove Queues/gateway sequences
+	setStatus "DELETING Sequences"
+	removeQueuesSequences
+
+	# Step 7: remove bb files from gateway
+	setStatus "DELETING BB Files"
+	if [ ! -z "$BB_FILES" ]
+	then
+		for i in "$BB_FILES"
+		do
+			removeBBFiles $i
+		done 
+	fi
+	
+	# Step8: restart Gateway
+	setStatus "STARTING Gateway"
+	startGateway
+	
+	# Step 9: restart Catalina
+	setStatus "STARTING Catalina"
+	startCatalina
+	
+	# Step 10: Done
+	setStatus "STARTED Demo"
+}
+
+# Sanity checks:
+if [ "$USER" != "root" ]
+then
+	echo "Must be root to run reloadDemo.sh"
+	exit
+fi
+
+if [ ! -d $DEMO_HOME/log ]
+then
+	echo "Must have a log directory under $DEMO_HOME"
+	exit
+fi
+
+# run everything
+reloadDemo > $LOG_FILE 2>&1
