@@ -1,0 +1,48 @@
+* Web Server setting
+$HTTPD_HOME/conf/httpd.conf , add the following to the end of the file:
+----------------------------------------
+# Enables DEMO Management Code
+Include /global/vendor/apache/demo/settings/httpd_demo.conf
+----------------------------------------
+
+* System settings: add the following to /etc/profile
+----------------------------------------
+if [ -f /global/vendor/apache/demo/demo.profile ]; then
+        .  /global/vendor/apache/demo/demo.profile
+else
+        echo "DEMO Profile is NOT Loaded"
+fi
+----------------------------------------
+
+* Startup and Shutdown,
+#cd /etc/rc3.d/
+#ln -s /global/vendor/apache/demo/scripts/initDemo.ksh S99demo 
+#cd /etc/rc0.d #ln -s /global/vendor/apache/demo/scripts/initDemo.ksh K08demo
+
+* Other Settings to ensure this will work in the current system, Change in this file: /global/vendor/apache/demo/demo.profile
+## WHERE ARE THE SYBASE DATABASE DUMPS? of demoOdr and demoQueues SYBASE_DUMPS=/sybdmp; export SYBASE_DUMPS
+
+## The SYBASE SA PASSWORD
+SA_PWD=chathatsa; export SA_PWD
+
+# ODR_DATADEV   device name for modelOdr data
+# ODR_LOGDEV    device name for modelOdr log
+# ODRSIZE       size of modelOdr
+# ODRLOGSIZE    size of modelOdr log
+#
+# Q_DATADEV     device name for modelQueues data
+# Q_LOGDEV      device name for modelQueues log
+# QUEUESIZE     size of modelQueues
+# QUEUELOGSIZE  size of modelQueues log
+
+ODR_DATADEV='sybdata1'; export ODR_DATADEV ODR_LOGDEV='syblog1'; export ODR_LOGDEV ODRSIZE=280; export ODRSIZE ODRLOGSIZE=60; export ODRLOGSIZE
+
+Q_DATADEV='sybdata1'; export Q_DATADEV
+Q_LOGDEV='syblog1'; export Q_LOGDEV
+QUEUESIZE=20; export QUEUESIZE
+QUEUELOGSIZE=10; export QUEUELOGSIZE
+
+In order for the environment reload to work you need to take a database dump at the end of each installation.
+
+>dump database modelOdr to '/sybase/demoOdr'
+>dump database modelQueues to '/sybase/demoQueues'
