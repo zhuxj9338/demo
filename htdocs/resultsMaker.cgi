@@ -2,6 +2,7 @@
 
 require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
 
+
 ########################################################################
 $GWHOME="/home1/users/oacis/model/gateway";
 
@@ -20,6 +21,8 @@ $RESULT_DIR=$GWHOME."/data";
 				"RAD","CMA_RAD_RES_BB" );
 
 %RESULT_MAP  = ("CBC","LAB",
+				"DPCXR","RAD",
+				"DCH1","RAD",
 				"*","LAB");   # Make a default entry
 
 
@@ -29,6 +32,8 @@ $RESULT_DIR=$GWHOME."/data";
 
 
 $LS='/bin/ls ';
+
+$runGwProc="/global/vendor/apache/demo/scripts/runGwProc ";
 
 
 ########################################################################
@@ -198,9 +203,7 @@ print output $content;
 close(output);
 
 
-$CMD="/global/vendor/apache/httpd/2.0.43/cgi-bin/runGwProc $RESULT_PROCS{$ORDER_CATEGORY}";
-
-if( ! &execute("$CMD") ) {
+if( ! &execute("$runGwProc $RESULT_PROCS{$ORDER_CATEGORY}") ) {
 	print "Started Process  $RESULT_PROCS{$ORDER_CATEGORY}";
 } else {
 	print "Something wrong? ($error_code):\n$result\n";
