@@ -16,8 +16,6 @@ case "$1" in
 		        makeSpool $spoolName
 		done
 
-		apachectl start
-
 
 	;;
 	stop)
@@ -30,5 +28,13 @@ case "$1" in
 		echo "$0 [ start | stop ]"
 	;;
 esac
+
+if [ -f /export/home/oacis/builder/demo/scripts/named ]; then
+ /export/home/oacis/builder/demo/scripts/named $1
+fi
+
+if [ -f /export/home/oacis/builder/demo/scripts/apache ]; then
+ /export/home/oacis/builder/demo/scripts/apache $1
+fi
 
 exit 0
