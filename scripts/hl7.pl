@@ -1,57 +1,192 @@
 #!/usr/bin/perl
 
+use DataHolder;
+
+$HL7_TR_MASTER_KEY  = "MSH.6";
+
+@HL7_TR_SUB_KEYS  = (
+		"ORC.2"	,
+                "ORC.4",
+                "ORC.8",
+                "OBR.2.1",
+                "OBR.2.2",
+                "OBR.3.1",
+                "OBR.3.2",
+                "OBR.5.1",
+                "OBR.5.2"
+		);
+
+@HL7_TR_GLOBAL = (
+		"MSH.6",
+		"PID.3",
+                "PID.5",
+                "PID.7"
+               );
+
+%HL7_MAPPING  = (
+		"PID.3"		, "Patient ",
+                "PID.5"		, "Patient ?",
+		"ORC.2"		, "ORC2",
+                "ORC.4"		, "ORC4",
+                "ORC.8"		, "ORC8",
+                "OBR.2.1"	, "PlacerNum",
+                "OBR.2.2"	, "PlacerAppID",
+                "OBR.3.1"	, "FillerNum",
+                "OBR.3.2"	, "FillerAppID",
+                "OBR.5.1"	, "ExamID",
+                "OBR.5.2"	, "ExamAppID"
+		);
+
+
+
 ################### HL7 Access Methods ##################
 
-##
-# Given a HL7 Transaction
-# Break it into segments and store into global %MSG
-# Return the count of segments in  Transaction
-##
-sub take_hl7
-{
+
+sub mine_data {
+
  local($msg) = @_;
 
- local(@fields,$segname,$segcount);
+ local(@data);
+ local($sk);
+ local(%global_tr_data);
 
- $msg =~ s/\n//g;
- $msg =~ s/^>//g;
- $msg =~ s/<$//g;
 
- @segments = split(/\r/,$msg);
- %MSG = '';
+ # 1. Get the Transaction Key
+ @data = &get_hl7($HL7_TR_MASTER_KEY,$msg);
 
- foreach $seg (@segments) {
-   ($segname,@fields) = split(/\|/,$seg);
-   $MSG{$segname} = join("|",@fields);
-   $segcount++;
-  }
+ die("More than 1 Key ($HL7_TR_MASTER_KEY) in Transaction?") if( scalar(@data) > 1 );
 
- return $segcount; 
+ die("No Master Key? ($HL7_TR_MASTER_KEY)") if( ! @data[0] );
 
-} #EndSub take_hl7
+ $global_tr_data = {};
+
+ # 2. Get all the global data
+ for( $sk=0; $sk < scalar(@HL7_TR_GLOBAL); $sk++) {
+
+	@data = &get_hl7(@HL7_TR_GLOBAL[$sk],$msg);
+ 	die("No more that 1 Value expected for @HL7_TR_GLOBAL[$sk]") if( scalar(@data) > 1 );
+	if( @data[0] ) {
+	   $global_tr_data{@HL7_TR_GLOBAL[$sk]}=@data[0];
+	}
+
+ }
+
+# foreach $k (keys %global_tr_data) {
+# 	print "Global Key [$k] = $global_tr_data{$k}\n";
+# }
+
+
+# print "SubKeys: ".scalar(@HL7_TR_SUB_KEYS)."\n";
+
+ local(@MSG);
+ @MSG = split(/\r/,$msg);
+
+ local($current,$currentseg,$dh);
+
+ for( $seg=0; $seg < scalar(@MSG); $seg++) {
+
+	$currentseg=@MSG[$seg];
+
+ 	for( $sk=0; $sk < scalar(@HL7_TR_SUB_KEYS); $sk++) {
+
+		$subkey=@HL7_TR_SUB_KEYS[$sk];
+
+		$current = &getMatch($subkey, $currentseg );
+
+		if( $current ) {
+
+			# print "Found Data for [$subkey] in ".substr($currentseg,0,3)."\n";
+			if( $subkey eq @HL7_TR_SUB_KEYS[0] ) {
+				$dh = DataHolder->new(\%global_tr_data) 
+
+			}
+			$dh->save($subkey,$current) if( length($current) >= 1 );
+		}
+
+ 	} #End Inner
+ } #End Outter
+
+} #EndSub
 
 
 ##
-# Given a HL7 segment and field identifiers like "OBR.2"
-# Return that value out of the globaly loaded HL7 Transaction %MSG
+# Given a HL7 segment and field identifiers like "OBR.2" or "OBR.3.1"
+# Return that value out of the globaly loaded HL7 Transaction @MSG
 ##
 sub get_hl7 {
- local($request) = @_;
- local($segname,$fnum) = split(/\./,$request);
+ local($request,$msg) = @_;
+
+ # Get the reference
+ local(@MSG);
+
+ @MSG = split(/\r/,$msg);
+  
+ local($value,@result);
+
+ local($s);
+ for( $s=0;  $s < scalar(@MSG); $s++ ) {
+	$value = &getMatch($request,@MSG[$s]);
+	# Only take none zero length values
+	push(@result,$value) if( length($value) >= 1 );
+ } #EndFor
+
+ # print "Results ".scalar(@result)."\n";
+
+ return @result;
+
+} #EndSub get_hl7
+
+
+sub getMatch {
+
+ local($request,$segment) = @_;
+
+ local($want_segment,$want_field,$want_component) = split(/\./,$request);
 
  # Decrement requested field num, as the array is actual 0 indexed.
- $fnum--;
-
- # print "REQUEST: $request  , will get $segname:$fnum\n";
-
- local(@fields);
- $fvalue='';
- if( $MSG{$segname} ) {
-   @fields = split(/\|/,$MSG{$segname});
-   $fvalue = @fields[$fnum];
+ if( $want_component ) {
+    $want_component--;
  }
- return $fvalue;
-} #EndSub get_hl7
+
+ local(@segment_data,$segment_data_count,$segment_name,$value);
+
+ $segment_name = substr($segment,0,3);
+
+ if( $segment_name eq $want_segment ) {
+
+ #print "FOUND SEGMENT [$want_segment]\n";
+ $value = $segment;
+
+
+  if( $want_field ) {
+   	@segment_data = split(/\|/,$segment);
+	# print "<B>".@MSG[$s]."</B>\n";
+
+	$segment_data_count= scalar(@segment_data);
+
+	# print "SEGMENT FIELDS [$segment_data_count]  WANT FIELD [$want_field]\n";
+
+	next if( $segment_data_count < $want_field );
+
+   	$value = @segment_data[scalar($want_field)];
+
+	# print "FOUND FIELD[$value]\n";
+
+	 if( $want_component >= 0 ) {
+		local(@components);
+		@components = split(/\^/,$value);
+		$value  = @components[$want_component];
+		# print "SUB COMPONENT [$value]\n";
+	 }
+
+  }
+
+ }
+
+ return $value;
+
+} #EndSub
+
 
 ##
 # Given an HL7 Transaction,
@@ -62,12 +197,15 @@ sub get_hl7 {
 ##
 sub store_hl7_tr {
 
-($msg_str) = @_;
-$msg_str =~ s/\n\s+//g; #join continuation lines
-$msg_str =~ s/\\013/\r/g;       #replace CR escape sequences with CR's
+my($msg_str) = @_;
 
+$msg_str =~ s/\n\s+//g; #join continuation lines
+$msg_str =~ s/\n//g; #
+$msg_str =~ s/\r//g; #
 $msg_str =~ s/^>//g; # Strip away leading >
 $msg_str =~ s/<$//g; # Strip away trailling <
+
+$msg_str =~ s/\\013/\r/g;       #replace CR escape sequences with real CR's
 
 push(@msg_list,$msg_str);
 
