@@ -26,7 +26,7 @@ function stopSpool {
        		CONFIRM=`ps -ef | grep $USER | grep $PID | grep -v grep | awk '{ print $2 }'`
 
 		if [ $PID = $CONFIRM ]; then
-		   echo "Stopping old job runner ($PID):($CONFIRM)"
+		   echo "Stopping Job Runner ($PID)"
 		   kill -TERM $PID
 		   sleep 1
 		fi
@@ -59,6 +59,7 @@ function makeSpool {
 	# Ensure ownership
 	# echo "CHOWN $USERGROUP";
 	chown $USERGROUP $SPOOLDIR
+	chmod ga+rwx $SPOOLDIR
 
 	echo "Start JOB RUNNER on $SPOOLNAME as user $USER"
 	CMD="/global/vendor/apache/demo/scripts/job_runner $SPOOLDIR"
