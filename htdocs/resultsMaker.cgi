@@ -95,6 +95,7 @@ sub make_template_dirList() {
 	$filename = $TEMPLATE_DIR."/".$entry;
 	next if( $filename =~ /\./ );
 	next if( $filename =~ /\.\./ );
+	next if( $filename =~ /CVS/ );
 	if( -d $filename ) {
 		$result_count++;
 		$OPTION="";
