@@ -89,9 +89,9 @@ $EVENT=$in{EVENT};
 		"CONFIRMED_GATEWAY_START"," &runJob(\$GW_SPOOL, 'gwStart');",
 		"CONFIRMED_GATEWAY_STOP", " &runJob(\$GW_SPOOL,'ipcDriver ProcCtl SHUTDOWN');",
 
-		"CONFIRMED_REBOOT","&runJOb(\$ROOT_SPOOL,'/usr/sbin/init 6');",
+		"CONFIRMED_REBOOT","&runJob(\$ROOT_SPOOL,'/usr/sbin/init 6');",
 
-		"CONFIRMED_HALT","&runJOb(\$ROOT_SPOOL,'/usr/sbin/init 0');",
+		"CONFIRMED_HALT","&runJob(\$ROOT_SPOOL,'/usr/sbin/init 0');",
 
 		"CONFIRMED_RELOAD","&CONFIRMED_RELOAD();"
 
