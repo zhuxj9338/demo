@@ -1,7 +1,7 @@
 #!/bin/ksh
 
 LIST="ZrRd ZrAl ZrEn ZrEnPr ZrEnDx Serv Status PatRes"
-DATA="data/"
+DATA="/tmp/oaRefreshDtmData/"
 
 function unload {
  print "Backup $1 to $2\n"
@@ -60,11 +60,11 @@ function doRefresh {
 	beforeRefresh
 
 	print "Loading Stored Procedure oaRefreshDtm";
-	( cat oaRefreshDtm.syp; echo "\nGO\n" ) | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
+	( cat /global/vendor/apache/demo/scripts/oaRefreshDtm.syp; echo "\nGO\n" ) | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
 
-	print "Running oaRefreshDtm";
+	print "Running oaRefreshDtm\n";
 	echo "exec oaRefreshDtm\ngo\n" | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
-	print "Completed oaRefreshDtm";
+	print "Completed oaRefreshDtm\n";
 
 	afterRefresh
 }

@@ -44,6 +44,8 @@ $LS='/bin/ls ';
 $runGwProc="/global/vendor/apache/demo/scripts/runGwProc ";
 $RELOAD_DEMO="/global/vendor/apache/demo/scripts/reloadDemo.sh ";
 
+$REFRESH_DATA="/global/vendor/apache/demo/scripts/oaRefreshDtm ";
+
 
 $INIT="/usr/sbin/init ";
 

@@ -322,7 +322,7 @@ $date = `date`;
 chomp($date);
 
 if( -f $RELOAD_LOG_FILE ) {
- $RELOAD_LOG=`tail $RELOAD_LOG_FILE`;
+ $RELOAD_LOG=`tail -15 $RELOAD_LOG_FILE`;
  chomp($RELOAD_LOG);
 }
 

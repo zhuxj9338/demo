@@ -79,6 +79,11 @@ function stopJabber {
 	$DEMO_HOME/scripts/jabber stop
 }
 
+# RefreshData the gateway
+function refreshData {
+	su - gwmodel -c " $DEMO_HOME/scripts/oaRefreshDtm " 
+}
+
 # Start Sybase
 function startSybase {
 	/etc/init.d/oacis_sybase start
@@ -203,6 +208,10 @@ function reloadDemo {
 		done 
 	fi
 	
+	setStatus "REFRESHING DATA"
+	refreshData
+
+
 	# Step8: restart Gateway
 	setStatus "STARTING Gateway"
 	startGateway
