@@ -16,7 +16,7 @@ case "$1" in
 		        makeSpool $spoolName
 		done
 
-#		apachectl start
+		apachectl start
 
 
 	;;
