@@ -53,20 +53,33 @@ echo "Adding Login ($1)"
 echo "
 use master
 GO
-IF NOT EXISTS (SELECT name
-        FROM syslogins
-        WHERE name = '$1')
-        BEGIN
- 		sp_addlogin $1,'$2',$3
-        END
-	ELSE
-	BEGIN
-		select 'Account $1 exists already'
-	END
+sp_addlogin $1,'$2',$3
 GO
 " | $ISQL
 
 }
+
+#function add_login {
+#
+#echo "Adding Login ($1)"
+#echo "
+#use master
+#GO
+#IF NOT EXISTS (SELECT name
+#        FROM syslogins
+#        WHERE name = '$1')
+#        BEGIN
+# 		sp_addlogin $1,'$2',$3
+#        END
+#	ELSE
+#	BEGIN
+#		select 'Account $1 exists already'
+#	END
+#GO
+#" | $ISQL
+#
+#}
+
 
 function add_accounts {
 	add_login report  report  tempdb
