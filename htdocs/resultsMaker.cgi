@@ -85,8 +85,46 @@ closedir(tmplt);
 
 } #EndSub
 
-
 sub make_order_list() {
+
+ $tr_num = &loadBB($ORDERS_FILE);
+
+ for( $i = 0; $i < $tr_num ; $i++ ) {
+        local $msg = @msg_list[$i];
+        &mine_data($msg);
+ } #EndForEach
+
+ # print "Created " . DataHolder->getInstanceCount() ."\n";
+
+ @all = @{ DataHolder->getAll() };
+
+ # print "Num = ".scalar(@all)."\n";
+
+ for $dh (@all) {
+
+        #for( $sk=0; $sk < scalar(@HL7_TR_GLOBAL); $sk++) {
+        #print @HL7_TR_GLOBAL[$sk]."=".$dh->get(@HL7_TR_GLOBAL[$sk])."\n";
+        #}
+
+        #print "SubKeys:\n";
+        #for( $sk=0; $sk < scalar(@HL7_TR_SUB_KEYS); $sk++) {
+        #print @HL7_TR_SUB_KEYS[$sk]."=".$dh->get(@HL7_TR_SUB_KEYS[$sk])."\n";
+        #}
+
+	$KEY=$dh->get("OBR.2.1");
+	$DISPLAY=$dh->get("PID.5.1")." ".$dh->get("PID.5.2");
+
+	$order_count++;
+	$OPTION="";
+	$OPTION=" SELECTED " if( $order_count == 1 );
+	$ORDERS_OPTIONS .= "<OPTION VALUE=\"$KEY\" $OPTION>$order_count - $DISPLAY\n";
+
+ }
+
+
+} #End
+
+sub old_make_order_list() {
 
 open(orders,"<$ORDERS_FILE") || die("Could not open file ($!): $ORDERS_FILE");
 while(<orders>) {
@@ -114,6 +152,7 @@ while(<orders>) {
 close(orders);
 
 } #End
+
 
 sub print_makeresult() {
 
@@ -277,21 +316,6 @@ sub execute {
 
 
 sub test {
- $tr_num = &loadBB(shift(@ARGV));
-
-  print "Number of Transactions: $tr_num\n";
-
-   foreach $msg_body (@msg_list) {
-        $SG = &take_hl7($msg_body);
-        print "Segment count: $SG\n";
-
-        $REQUEST="ORC.2"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-        $REQUEST="ORC.4"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-        $REQUEST="ORC.8"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-        $REQUEST="OBR.2"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-        $REQUEST="OBR.3"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-
-  }
 
 } #EndSub
 

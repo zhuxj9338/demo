@@ -19,7 +19,8 @@ $HL7_TR_MASTER_KEY  = "MSH.6";
 @HL7_TR_GLOBAL = (
 		"MSH.6",
 		"PID.3",
-                "PID.5",
+                "PID.5.1",
+                "PID.5.2",
                 "PID.7"
                );
 
@@ -146,7 +147,10 @@ sub getMatch {
  # Decrement requested field num, as the array is actual 0 indexed.
  if( $want_component ) {
     $want_component--;
+    $is_want_component++;
  }
+
+ # print "($request) WANT COMPONENT: $want_component\n";
 
  local(@segment_data,$segment_data_count,$segment_name,$value);
 
@@ -156,7 +160,6 @@ sub getMatch {
 
  #print "FOUND SEGMENT [$want_segment]\n";
  $value = $segment;
-
 
   if( $want_field ) {
    	@segment_data = split(/\|/,$segment);
@@ -170,13 +173,13 @@ sub getMatch {
 
    	$value = @segment_data[scalar($want_field)];
 
-	# print "FOUND FIELD[$value]\n";
+	# print "[$request] FOUND FIELD[$value]\n";
 
-	 if( $want_component >= 0 ) {
+	 if( $is_want_component && $want_component >= 0 ) {
 		local(@components);
 		@components = split(/\^/,$value);
 		$value  = @components[$want_component];
-		# print "SUB COMPONENT [$value]\n";
+		# print "[$request] SUB COMPONENT [$value]\n";
 	 }
 
   }
