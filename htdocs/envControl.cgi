@@ -11,6 +11,7 @@ require '/global/vendor/apache/demo/scripts/common.pl'
 
 ########################################################################
 
+
 ## 
 # Read the contents of the current request and parse it.
 ##
@@ -26,37 +27,82 @@ print &PrintHeader();
 ##
 $EVENT=$in{EVENT};
 
-%DISPLAY_EVENTS= (
-		"NONE","NONE",
-		"SHOW_RELOAD_STATUS","Reload Status",
-                "REBOOT","Reboot the Server",
-		"HALT","Shutdown the Server",
-		"RELOAD","Reload and Reset The Demo Environment"
+@DISPLAY_EVENTS= (
+		"GATEWAY_START",
+		"GATEWAY_STOP", 
+		"APPSRV_START", 
+		"APPSRV_STOP",
+                "REBOOT",
+		"HALT",
+		"RELOAD",
+		"SHOW_RELOAD_STATUS"
 		 );
 
 %VALID_EVENTS= (
-		"NONE","NONE",
+		"GATEWAY_START","Start the Gateway",
+
+		"GATEWAY_STOP","Stop the Gateway",
+
+		"APPSRV_START","Start the Application Server",
+
+		"APPSRV_STOP","Stop the Application Server",
+
+		"CONFIRMED_APPSRV_STOP","Stop the Application Server",
+
+		"CONFIRMED_APPSRV_START","Start the Application Server",
+
 		"SHOW_RELOAD_STATUS","Reload Status",
+
                 "REBOOT","Reboot the Server",
+
 		"HALT","Shutdown the Server",
+
 		"RELOAD","Reload and Reset The Demo Environment",
+
                 "CONFIRMED_REBOOT","Server Reboot",
+
 		"CONFIRMED_HALT","Server Shutdown",
-		"CONFIRMED_RELOAD","Demo data reload"
+
+		"CONFIRMED_RELOAD","Demo data reload",
+
+		"CONFIRMED_GATEWAY_STOP","Stop the Gateway",
+
+		"CONFIRMED_GATEWAY_START","Start the Gateway"
 		 );
 
 %EVENT_ACTION= (
-		"NONE","&noop()",
                 "SHOW_RELOAD_STATUS",	"&RELOAD_STATUS();",
+
+		"GATEWAY_START"," &confirmEvent()",
+		"GATEWAY_STOP", "&confirmEvent()",
+
+		"APPSRV_START"," &confirmEvent()",
+		"APPSRV_STOP", "&confirmEvent()",
+
                 "REBOOT",	"&confirmEvent()",
 		"HALT",		"&confirmEvent()",
 		"RELOAD",	"&confirmEvent()",
-                "CONFIRMED_REBOOT","&CONFIRMED_REBOOT();",
-		"CONFIRMED_HALT","&CONFIRMED_HALT();",
+
+		"CONFIRMED_APPSRV_START"," &runJob(\$APPSRV_SPOOL, 'startup.sh');",
+		"CONFIRMED_APPSRV_STOP", " &runJob(\$APPSRV_SPOOL,'shutdown.sh');",
+
+		"CONFIRMED_GATEWAY_START"," &runJob(\$GW_SPOOL, 'gwStart');",
+		"CONFIRMED_GATEWAY_STOP", " &runJob(\$GW_SPOOL,'ipcDriver ProcCtl SHUTDOWN');",
+
+		"CONFIRMED_REBOOT","&runJOb(\$ROOT_SPOOL,'/usr/sbin/init 6');",
+
+		"CONFIRMED_HALT","&runJOb(\$ROOT_SPOOL,'/usr/sbin/init 0');",
+
 		"CONFIRMED_RELOAD","&CONFIRMED_RELOAD();"
+
 		 );
 
 %EVENT_TEXT= (
+		"APPSRV_STOP", "Stop the vOacis Application Server (CATALINA)",
+		"APPSRV_START", "Start the vOacis Application Server (CATALINA)",
+		"SHOW_RELOAD_STATUS","Displays the Status of a Data Reload in progress",
+                "GATEWAY_STOP","This will STOP the gateway. No further transaction can get into the database.",
+                "GATEWAY_START","This will START the gateway. Transactions CAN go to the database.",
                 "REBOOT","This will cause the Server to shutdown and restart.",
 		"HALT","This will cause the Server to shutdown and NOT restart.\nThis is the safe procedure to power off the server.\nPlease wait a couple of minutes before turning power OFF.",
 		"RELOAD","This will cause all the data to be reset.\nIt will go back to the same state as when installed."
@@ -127,46 +173,24 @@ EOH
 	
 }
 
-sub usage {
-
-print <<EOH;
-<HTML>
-<HEADER>
-</HEADER>
-<BODY BGCOLOR=WHITE>
-<H3>Request Confirmation</H3>
-
-EOH
-
-print <<EOH;
-</SELECT>
-<INPUT TYPE=SUBMIT VALUE="CONFIRM">
-</FORM>
-<BODY>
-</HTML>
-EOH
-
-
-} #EndSub
-
-
 sub print_main {
 
 print <<EOH;
 <HTML>
 <BODY BGCOLOR=WHITE>
-<H3>Server Environment Control</H3>
-<FORM ACTION="$ENV{SCRIPT_NAME}"  METHOD=GET NAME="ENVCONTROL">
-<SELECT NAME="EVENT">
+<H3>Server Environment Control Options</H3>
+<UL>
+<DL>
 EOH
-foreach $k (keys %DISPLAY_EVENTS) {
-	print "<OPTION VALUE='$k'>$VALID_EVENTS{$k}\n";
-}
-
+foreach $k (@DISPLAY_EVENTS) {
 print <<EOH;
-</SELECT>
-<INPUT TYPE=SUBMIT VALUE="PROCEED">
-</FORM>
+<LI><DT><A HREF='$ENV{SCRIPT_NAME}?EVENT=$k'>$VALID_EVENTS{$k}</A>
+<DD>$EVENT_TEXT{$k}<BR><P>
+EOH
+}
+print <<EOH;
+</DL>
+</UL>
 <BODY>
 </HTML>
 EOH
@@ -352,3 +376,37 @@ EOH
 
 }
 
+
+sub runJob {
+
+local($SPOOL,$CMD) = @_;
+
+print <<EOH;
+<HTML>
+<BODY BGCOLOR=WHITE>
+<H2>$VALID_EVENTS{$EVENT}</H2>
+<PRE>
+$EVENT_TEXT{$EVENT}
+</PRE>
+EOH
+
+local($next);
+
+$next=&getNextSpoolNum($SPOOL);
+&pushSpoolRequest($SPOOL,$next,$CMD);
+
+if( $ERRORSTR ) {
+print "<PRE>$ERRORSTR</PRE>";
+} else {
+
+print <<EOH;
+<H4>Event is Sceduled.</H4>
+EOH
+}
+
+print <<EOH;
+</BODY>
+</HTML>
+EOH
+	
+}
