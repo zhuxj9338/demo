@@ -179,6 +179,21 @@ print <<EOH;
 <HTML>
 <BODY BGCOLOR=WHITE>
 <H2>Rebooting Server</H2>
+EOH
+
+$CMD="$INIT 6";
+
+$next=&getNextSpoolNum($ROOT_SPOOL);
+&pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
+if( $ERRORSTR ) {
+} else {
+
+print <<EOH;
+<H4>Reboot is scheduled</H4>
+EOH
+}
+
+print <<EOH;
 </BODY>
 </HTML>
 EOH
