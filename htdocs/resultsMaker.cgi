@@ -10,6 +10,8 @@ require '/global/vendor/apache/demo/scripts/common.pl' || die ("Could not open c
 
 ########################################################################
 
+# $DEBUG=2;
+
 ## 
 # Read the contents of the current request and parse it.
 ##
@@ -118,8 +120,10 @@ sub load_datasource {
 
  for( $i = 0; $i < $tr_num ; $i++ ) {
         local $msg = @msg_list[$i];
-        &mine_data($msg);
+        &mine_data($msg,$i);
  } #EndForEach
+
+ $DATASOURCE_TR=$i;
 
  return $i;
 
@@ -133,7 +137,7 @@ sub getDataSourceDisplay {
  
  local($DH) = @_;
 
- undef @DISPLAY_DATA;
+ local(@DISPLAY_DATA,$displayelement);
 
  $KEY=$DH->get($SELECTION_KEY);
 
@@ -161,10 +165,13 @@ sub make_datasource_list() {
 	$DISPLAY= &getDataSourceDisplay($dh);
 	next if ( ! $DISPLAY || length($DISPLAY) < 1 );
 
-	$datasource_count++;
+
 	$OPTION="";
 	$OPTION=" SELECTED " if( $datasource_count == 1 );
-	$ALL_OPTIONS .= "<OPTION VALUE=\"$KEY\" $OPTION>$datasource_count - $DISPLAY\n";
+	$ALL_OPTIONS .= "<OPTION VALUE=\"$KEY\" $OPTION>$DISPLAY\n";
+
+	# $datasource_count++;
+	# $ALL_OPTIONS .= "<OPTION VALUE=\"$KEY\" $OPTION>$datasource_count - $DISPLAY\n";
 
  }
 
@@ -259,7 +266,7 @@ print <<EOH;
 <INPUT TYPE="HIDDEN" NAME="EVENT" value="MAKEDATA">
 <INPUT TYPE="HIDDEN" NAME="TEMPLATE" value="$TEMPLATE">
 <TR><TH COLSPAN=2>TEMPLATE WORK AREA: $in{TEMPLATE}</TH></TR>
-<TR><TH>Data Source</TH><TH>Templates</TH></TR>
+<TR><TH>Data Source ($DATASOURCE_TR)</TH><TH>Templates</TH></TR>
 <TR>
 <TD>
 <SELECT NAME="DATASOURCE" SIZE=10>
@@ -320,6 +327,7 @@ if( $ERROR ) {
 
  @all = @{ DataHolder->getAll() };
 
+FIND_DATASOURCE:
  for $dh (@all) {
 
 	$datasource_count++;
@@ -328,9 +336,9 @@ if( $ERROR ) {
 
 	next if( ( ! $KEY ) || ( length($KEY) < 1 ) );
 
-	if( $KEY ne $DATASOURCE ) {
+	if( $KEY eq $DATASOURCE ) {
 		$FOUND=$dh;
-		last;
+		last FIND_DATASOURCE;
 	} 
 
 
@@ -338,6 +346,8 @@ if( $ERROR ) {
 
  if( ! $FOUND ) {
    $ERROR .= "\tNo Selected Data Source? ($in{DATASOURCE})\n";
+ } else {
+#	print "FOUND ($FOUND): ".$FOUND->get($SELECTION_KEY)."\n";
  }
 
  if( $ERROR ) {
@@ -363,7 +373,7 @@ print <<EOH;
 <TABLE WIDTH=100% BORDER=1>
 <TR><TH>DATA SOURCE</TH><TH>TEMPLATE</TH></TR>
 <TR>
-<TH>$DATASOURCE - $DISPLAY</TH>
+<TH>$DATASOURCE<BR>\n$DISPLAY</TH>
 <TH>$in{TEMPLATEFILE}</TH>
 </TH></TR>
 EOH
@@ -402,11 +412,10 @@ if( ! $DATASOURCE_CATEGORY || length($DATASOURCE_CATEGORY) < 1 ) {
 $content = `cat $TEMPLATE_FILE`;
 
 # Prepare data
-$DATE=`date +'%Y%m%d%H%M%S'`;
-chomp($DATE);
-
+#$DATE=`date +'%Y%m%d%H%M%S'`;
+#chomp($DATE);
 # Put data in hashtable to be used for replacements
-$FOUND->save('DATE',$DATE);
+#$FOUND->save('DATE',$DATE);
 
 print <<EOH;
 <TR BGCOLOR=CYAN><TH COLSPAN=2><H5>$DATASOURCE_CATEGORY</H5</TH></TR>
@@ -414,42 +423,107 @@ print <<EOH;
 <TR><TH>FILE</TH><TD>$RESULT_FILES{$DATASOURCE_CATEGORY}</TD></TR>
 
 <TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Data</H4></TH></TR>
+<TR><TD COLSPAN=2>
+<TABLE BORDER=1>
+<TR><TH>ELEMENT</TH><TH>#</TH><TH>DATA</TH></TR>
 EOH
 
+ $BGCOLOR="BGCOLOR=PINK";
+
+ print "<TR $BGCOLOR><TH COLSPAN=3>GLOBAL REPLACEMENTS</TH></TR>\n";
+ $content=replaceData($content,$FOUND,\@HL7_TR_GLOBAL);
+
+
+ print "<TR $BGCOLOR><TH COLSPAN=3>KEY REPLACEMENTS</TH></TR>\n";
+ $content=replaceData($content,$FOUND,\@HL7_TR_SUB_KEYS);
+
+ ## Make the runtime data
+ print "<TR $BGCOLOR><TH COLSPAN=2>GENERATE RUNTIME DATA</TH></TR>\n" if($DEBUG > 1);
+ local($runtime_key,$runtime_value);
+ foreach $runtime_key (keys %HL7_TR_RUNTIME) {
+	$runtime_value = eval $HL7_TR_RUNTIME{$runtime_key}.";";
+	$FOUND->save($runtime_key,$runtime_value);
+	print "<TR><TH ALIGN=LEFT>$runtime_key</TH><TD>$runtime_value</TD></TR>\n" if($DEBUG > 1);
+ }
+
+
+ @runtime_array=(reverse sort keys %HL7_TR_RUNTIME);
+
+ print "<TR $BGCOLOR><TH COLSPAN=3>RUNTIME REPLACEMENTS</TH></TR>\n";
+ $content=replaceData($content,$FOUND,\@runtime_array);
+
+
+#foreach $element (reverse sort keys %HL7_TR_RUNTIME) {
+#	undef $DATA;
+#	$DATA=$FOUND->get($element);
+#	print "<TR><TH ALIGN=LEFT>$element</TH>";
+#	if($DATA) {
+#		$content =~ s/\$$element/$DATA/g;
+#		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
+#	} 
+#} #EndForEach
+
+#print "<TR><TH COLSPAN=2>INLINE EVAL</TH></TR>\n";
+# eval "\$content=\"$content\";";
+
+#if( $content =~ /START_CODE\[(.*)\]END_CODE/ ) {
+#     $code=$1;
+#     $value = eval $code;
+#     $content =~ s/START_CODE\[($code)END_CODE/$value/g;
+#     print "<TR><TH ALIGN=LEFT>$code</TH><TD>$value</TD></TR>\n";
+#}
+
+#while( $content =~ /CODE\(.*\)/ ) {
+#     print "<TR><TH ALIGN=LEFT>$1</TH><TD>WILL EVAL</TD></TR>\n";
+#}
+
+
 # Process all replacements on HL7_TR_GLOBAL
-for( $k = 0; $k < scalar(@HL7_TR_GLOBAL); $k++ ) {
-	$element = @HL7_TR_GLOBAL[$k];
-	undef $DATA;
-	$DATA=$FOUND->get($element);
-	if($DATA) {
-		$content =~ s/\$$element/$DATA/g;
-		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
-	}
-}
-
-
+#for( $k = 0; $k < scalar(@HL7_TR_GLOBAL); $k++ ) {
+#	$element = @HL7_TR_GLOBAL[$k];
+#	undef $DATA;
+#	$DATA=$FOUND->get($element);
+#	if($DATA) {
+#		$content =~ s/\$$element/$DATA/g;
+#		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
+#	}
+#}
 # Process all replacements on HL7_TR_SUB_KEYS
-for( $k = 0; $k < scalar(@HL7_TR_SUB_KEYS); $k++ ) {
-	$element = @HL7_TR_SUB_KEYS[$k];
-	undef $DATA;
-	$DATA=$FOUND->get($element);
-	if($DATA) {
-		$content =~ s/\$$element/$DATA/g;
-		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
-	}
-}
+#for( $k = 0; $k < scalar(@HL7_TR_SUB_KEYS); $k++ ) {
+#	$element = @HL7_TR_SUB_KEYS[$k];
+#	undef $DATA;
+#	$DATA=$FOUND->get($element);
+#	if($DATA) {
+#		$content =~ s/\$$element/$DATA/g;
+#		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
+#	}
+#}
 
+print <<EOH;
+</TABLE>
+</TD></TR>
+EOH
+
+$DEBUG=1;
+
+if ( $DEBUG >=1 ) {
+print <<EOH;
+<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Resulting Transaction:</H4></TH></TR>
+<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>$content</PRE></TD></TR>
+EOH
+}
 
 $next = &getNextSpoolNum($GW_SPOOL);
 
-#print <<EOH;
-#<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Resulting Transaction:</H4></TH></TR>
-#<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>$content</PRE></TD></TR>
-#EOH
 
 # Content now is ready for output
 $outputfilename = "$GW_SPOOL/$next.$RESULT_FILES{$DATASOURCE_CATEGORY}";
+open(OUT,">$$outputfilename");
+print OUT $content;
+close(OUT);
+
 $copycmd="$CP $outputfilename $RESULT_DIR/$RESULT_FILES{$DATASOURCE_CATEGORY}";
+
 $runcmd ="$runGwProc $RESULT_PROCS{$DATASOURCE_CATEGORY}";
 
 $request = "$copycmd\n$runcmd\n";
@@ -477,7 +551,32 @@ EOH
 
 } #End Sub respond_makedata
 
+sub replaceData {
 
+ local($CONTENT,$DATAHOLDER,$ARRAY_REF) = @_;
+
+ local($element,$DATA,$replaced);
+
+ foreach $element (reverse sort @{ $ARRAY_REF }) {
+	undef $DATA;
+	$DATA=$DATAHOLDER->get($element);
+	if($DATA) {
+
+		$replaced=0;
+
+		while( $CONTENT =~ /\$$element/ ) {
+			$CONTENT =~ s/\$$element/$DATA/;
+			$replaced++;
+		}
+		# $CONTENT =~ s/\$$element/$DATA/g;
+
+		print "<TR><TD ALIGN=LEFT>$element</TD><TD>$replaced</TD><TD>$DATA</TD></TR>\n";
+	} 
+ } #EndForEach
+
+ return $CONTENT;
+
+}
 
 ##
 # Will Execute a command, return 0 for Success, any other value for error

@@ -26,6 +26,8 @@ sub new {
 
 	$Instance++;
 
+	$self->{INSTANCE} = $Instance;
+
 	# print "Instance $Instance\n";
 
 	push(@STORE,$self);

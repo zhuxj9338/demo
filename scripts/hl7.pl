@@ -2,50 +2,13 @@
 
 use DataHolder;
 
-$HL7_TR_MASTER_KEY  = "MSH.6";
-
-@HL7_TR_SUB_KEYS  = (
-		"ORC.2"	,
-                "ORC.4",
-                "ORC.8",
-                "OBR.2.1",
-                "OBR.2.2",
-                "OBR.3.1",
-                "OBR.3.2",
-                "OBR.5.1",
-                "OBR.5.2"
-		);
-
-@HL7_TR_GLOBAL = (
-		"MSH.6",
-		"PID.3",
-                "PID.5.1",
-                "PID.5.2",
-                "PID.7"
-               );
-
-%HL7_MAPPING  = (
-		"PID.3"		, "Patient ",
-                "PID.5"		, "Patient ?",
-		"ORC.2"		, "ORC2",
-                "ORC.4"		, "ORC4",
-                "ORC.8"		, "ORC8",
-                "OBR.2.1"	, "PlacerNum",
-                "OBR.2.2"	, "PlacerAppID",
-                "OBR.3.1"	, "FillerNum",
-                "OBR.3.2"	, "FillerAppID",
-                "OBR.5.1"	, "ExamID",
-                "OBR.5.2"	, "ExamAppID"
-		);
-
-
-
 ################### HL7 Access Methods ##################
 
 
 sub mine_data {
 
- local($msg) = @_;
+ local($msg,$msg_num) = @_;
+ $msg_num++;
 
  local(@data);
  local($sk);
@@ -82,7 +45,7 @@ sub mine_data {
  local(@MSG);
  @MSG = split(/\r/,$msg);
 
- local($current,$currentseg,$dh);
+ local($current,$currentseg,$dh,$create_count);
 
  for( $seg=0; $seg < scalar(@MSG); $seg++) {
 
@@ -98,7 +61,9 @@ sub mine_data {
 
 			# print "Found Data for [$subkey] in ".substr($currentseg,0,3)."\n";
 			if( $subkey eq @HL7_TR_SUB_KEYS[0] ) {
-				$dh = DataHolder->new(\%global_tr_data) 
+				$dh = DataHolder->new(\%global_tr_data);
+				$create_count++;
+				$dh->save('COUNT',"$msg_num.$create_count");
 
 			}
 			$dh->save($subkey,$current) if( length($current) >= 1 );
@@ -144,13 +109,15 @@ sub matchHL7Seg {
 
  local($want_segment,$want_field,$want_component) = split(/\./,$request);
 
+ local($is_want_component);
+
  # Decrement requested field num, as the array is actual 0 indexed.
  if( $want_component ) {
     $want_component--;
     $is_want_component++;
  }
 
- # print "($request) WANT COMPONENT: $want_component\n";
+ # print "REQUEST($request) -> SEGMENT[$want_segment] FIELD[$want_field] COMPONENT[$want_component]<BR>\n" if ($DEBUG >=2 );
 
  local(@segment_data,$segment_data_count,$segment_name,$value);
 
@@ -158,34 +125,35 @@ sub matchHL7Seg {
 
  if( $segment_name eq $want_segment ) {
 
- #print "FOUND SEGMENT [$want_segment]\n";
+ print "($request) FOUND SEGMENT [$want_segment] now looking for FIELD ($want_field)<BR>\n" if( $DEBUG >= 2 );
+
  $value = $segment;
 
   if( $want_field ) {
    	@segment_data = split(/\|/,$segment);
-	# print "<B>".@MSG[$s]."</B>\n";
 
 	$segment_data_count= scalar(@segment_data);
 
-	# print "SEGMENT FIELDS [$segment_data_count]  WANT FIELD [$want_field]\n";
+	print "\tSEGMENT FIELDS [$segment_data_count]  WANT FIELD [$want_field]<BR>\n" if ($DEBUG >=3);
 
 	next if( $segment_data_count < $want_field );
 
-   	$value = @segment_data[scalar($want_field)];
+   	$value = @segment_data[$want_field];
 
-	# print "[$request] FOUND FIELD[$value]\n";
+	print "\t($request) FOUND FIELD[$value]  LOOK FOR SUB COMPONENT? ($is_want_component)<BR>\n" if ($DEBUG >=2);
 
 	 if( $is_want_component && $want_component >= 0 ) {
 		local(@components);
 		@components = split(/\^/,$value);
 		$value  = @components[$want_component];
-		# print "[$request] SUB COMPONENT [$value]\n";
+		print "($request) FOUND SUB COMPONENT [$value]<BR>\n"  if ($DEBUG >=2);
 	 }
 
   }
 
  }
 
+ print "($request) RESULT [$value]<BR>\n"  if ($value && $DEBUG >=2);
  return $value;
 
 } #EndSub
