@@ -7,6 +7,23 @@
 # from dump files. Finally restart the gateway and Catalina.
 #
 
+#
+# Parameters:
+#	$1	file name for status file
+#
+#
+# required environment variables:
+#
+# SYBASE_DUMPS	directory where the dumps (demoOdr and demoQueues) are stored
+# SA_PWD	password for sa database user
+# DATADEV	device name for modelOdr modelQueues
+# LOGDEV	device name for modelOdr and modelQueues log
+# ODRSIZE	size of modelOdr
+# ODRLOGSIZE	size of modelOdr log
+# QUEUESIZE	size of modelQueues
+# QUEUELOGSIZE	size of modelQueues log
+#
+
 . /global/vendor/apache/demo/demo.profile
 
 

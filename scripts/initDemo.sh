@@ -1,8 +1,13 @@
 #!/bin/ksh
 
-. /global/vendor/apache/demo/scripts/functions
+DEMO_PROFILE=/global/vendor/apache/demo/demo.profile
 
-SPOOLS="gwmodel.oacis root.other"
+if [ -f $DEMO_PROFILE ]; then
+   . $DEMO_PROFILE
+else
+   echo "Failed to initiate Demo Control Environment: missing file $DEMO_PROFILE"
+   exit 1
+fi
 
 case "$1" in
 	start)

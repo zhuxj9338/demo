@@ -5,8 +5,7 @@ export HOME=/home1/users/oacis/model/gateway
 . /etc/profile > /dev/null
 . $HOME/.profile > /dev/null
 
-#Variable declaration
-export NAME=${1:-CMA_LAB_RES_BB}
+############################
 
 function check_dbloaders {
 
@@ -26,9 +25,9 @@ psgt |grep -i dbl_rad_res >> dev/null
 
 }
 
+##################################
 
 # Start the Required process
-
 check_dbloaders;
 
-ipcDriver ProcCtl STARTONE $NAME 2>&1 > /dev/null
+ipcDriver ProcCtl STARTONE $1 2>&1 > /dev/null

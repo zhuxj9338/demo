@@ -14,7 +14,8 @@
 use sigtrap;
 use Socket;
 
-require '/global/vendor/apache/demo/settings/settings.pl' || die ("Could not open cgi-lib.pl");
+require '/global/vendor/apache/demo/settings/settings.pl'
+	|| die ("Could not open settings.pl");
 
 ########################
 # Configurable options
@@ -142,7 +143,7 @@ sub Daemon_Code {
  $last_status = 'RUNNING';
 
  while(1) { #Daemon Loop
-        print "DEAMON($$): MAINLOOP: SLEEP $MAINLOOPDELAY\n" if ($DEBUG >= 1);
+        # print "DEAMON($$): MAINLOOP: SLEEP $MAINLOOPDELAY\n" if ($DEBUG >= 2);
         sleep($MAINLOOPDELAY);
 
 	opendir(wd,$WORKDIR);
@@ -209,7 +210,7 @@ sub load_config {
 
 sub set_sigs {
 
-if( $DEBUG >= 1 ) {
+if( $DEBUG >= 2 ) {
  foreach $sig (keys %SIG) {
     print "CURRENT - $sig - $SIG{$sig}\n";
     $SIG{$sig}="donothing" if( $DEBUG >= 2 );
@@ -223,10 +224,12 @@ if( $DEBUG >= 1 ) {
  $SIG{'USR1'}  = 'setdebug1';
  $SIG{'USR2'}  = 'setdebug2';
 
-if( $DEBUG >= 1 ) {
+if( $DEBUG >= 2 ) {
  foreach $sig (keys %SIG) {
     print "NEW - $sig - $SIG{$sig}\n";
  } }
+
+ print "Signal Handling is Set\n" if( $DEBUG >= 1 );
 
 } #Set Signals
 

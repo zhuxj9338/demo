@@ -185,7 +185,9 @@ $CMD="$INIT 6";
 
 $next=&getNextSpoolNum($ROOT_SPOOL);
 &pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
+
 if( $ERRORSTR ) {
+print "<PRE>$ERRORSTR</PRE>";
 } else {
 
 print <<EOH;

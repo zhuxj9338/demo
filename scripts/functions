@@ -1,7 +1,5 @@
 #!/bin/ksh
 
-SPOOL_HOME='/tmp/spool'; export SPOOL_HOME
-
 function stopSpool {
 
 	checkSpoolHome
@@ -67,6 +65,11 @@ function makeSpool {
 } #EndFunction
 
 function checkSpoolHome {
+
+	if [ -z $SPOOL_HOME ]; then
+		echo "SPOOL_HOME Environment variable is required"
+		return
+	fi
 
 	if [ ! -x $SPOOL_HOME ]; then
 		mkdir $SPOOL_HOME
