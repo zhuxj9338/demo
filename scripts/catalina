@@ -1,0 +1,58 @@
+#!/bin/ksh
+
+# if executed under the Bourne shell, revert to ksh since the appsrv.profile won't work otherwise
+if ( set -o vi >/dev/null 2>&1 )
+then
+	true
+else
+	/bin/ksh $0 "$@"
+fi
+
+if [ -z $GLOBAL_HOME ]; then
+  GLOBAL_HOME=/global/vendor; export GLOBAL_HOME
+fi
+
+
+APPSRV_HOME=${GLOBAL_HOME}/apache
+APPSRV_USER="appsrv"
+
+if [ -f ${APPSRV_HOME}/appsrv.profile ]; then
+. $APPSRV_HOME/appsrv.profile
+else
+  echo "No Application Server Settings are loaded, the application server will not function properly"
+  exit 0
+fi
+
+# startup / shutdown
+
+	case "$1" in
+		start)
+			#
+			# Start the Application Server
+			if [ -f $CATALINA_HOME/bin/startup.sh  ]; then
+			   su - ${APPSRV_USER} -c "~${APPSRV_USER}/bin/catalina_startup.sh"
+			else
+				echo "Unable to start Application Server"
+			fi
+	
+			 exit 0;
+			;;
+	
+	
+		stop)
+			#
+			# Shutdown the Application Server
+			if [ -f ${CATALINA_HOME}/bin/shutdown.sh  ]; then
+
+			   su - ${APPSRV_USER} -c "${CATALINA_HOME}/bin/shutdown.sh"
+
+			else
+				echo "Unable to stop Application Server"
+			fi
+	
+			exit 0
+			;;
+
+	esac
+
+exit 0

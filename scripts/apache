@@ -1,0 +1,55 @@
+#!/bin/ksh
+
+# if executed under the Bourne shell, revert to ksh since the appsrv.profile won't work otherwise
+if ( set -o vi >/dev/null 2>&1 )
+then
+	true
+else
+	/bin/ksh $0 "$@"
+fi
+
+if [ -z $GLOBAL_HOME ]; then
+  GLOBAL_HOME=/global/vendor; export GLOBAL_HOME
+fi
+
+APPSRV_HOME=${GLOBAL_HOME}/apache
+HTTPD_USER="root"
+
+if [ -f ${APPSRV_HOME}/appsrv.profile ]; then
+. $APPSRV_HOME/appsrv.profile
+else
+  echo "No Application Server Settings are loaded, the Apache Web server will not function properly"
+  exit 0
+fi
+
+STARTCMD=startssl
+
+# startup / shutdown
+
+	case "$1" in
+		start)
+			#
+			# Start the Web Server
+			if [ -f ${HTTPD_HOME}/bin/apachectl  ]; then
+			   ${HTTPD_HOME}/bin/apachectl $STARTCMD
+			else
+				echo "Cannot start the apache web server"
+			fi
+
+			exit 0;
+			;;
+	
+	
+		stop)
+			#
+			# Start the Web Server
+			if [ -f ${HTTPD_HOME}/bin/apachectl  ]; then
+			   ${HTTPD_HOME}/bin/apachectl stop
+			else
+				echo "Cannot stop the apache web server"
+			fi
+			exit 0
+			;;
+	esac
+
+exit 0
