@@ -2,59 +2,68 @@
 
 require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
 
-
 ########################################################################
-$GWHOME="/home1/users/oacis/model/gateway";
+# Load all the common settings and command definitions that will be used in this script.
+#
 
-$ORDERS_FILE=$GWHOME."/data/SaveBB/cma_orders.bb";
-
-$WORK_DIR="/tmp/datamaker";
-
-$TEMPLATE_DIR=$GWHOME."/data/results";
-
-$RESULT_DIR=$GWHOME."/data";
-
-%RESULT_FILES= ("LAB","cma_lab_res_bb.bb",
-				"RAD","cma_rad_res_bb.bb");
-
-%RESULT_PROCS= ("LAB","CMA_LAB_RES_BB",
-				"RAD","CMA_RAD_RES_BB" );
-
-%RESULT_MAP  = ("CBC","LAB",
-				"DPCXR","RAD",
-				"DCH1","RAD",
-				"*","LAB");   # Make a default entry
-
-
-#if( ! -d $WORK_DIR ) {
-#	mkdir $WORK_DIR;
-#}
-
-
-$LS='/bin/ls ';
-
-$runGwProc="/global/vendor/apache/demo/scripts/runGwProc ";
-
+require '/global/vendor/apache/demo/settings/settings.pl' 
+        || die ("Could not open settings.pl");
 
 ########################################################################
 
+## 
+# Read the contents of the current request and parse it.
+##
 &ReadParse();
+
+## 
+# Print the standard response header (Content-Type: text/html\n\n)
+##
 print &PrintHeader();
 
-$event=$in{event};
+## 
+# Get the EVENT from the URL is any is available.
+##
+$EVENT=$in{EVENT};
 
+##
+# Currenlty we only deal with GET requests
+##
 if( $ENV{REQUEST_METHOD} eq "GET" ) {
-	if( ! $event) { &print_makeresult(); }
-	elsif( $event eq "makeresult" ) { &respond_makeresult();	}
+
+	# If there is no EVENT, this is must be the first submission to this script.
+	# Print the main page
+	if( ! $EVENT) { &print_makeresult(); }
+
+	# Else: Check what the requested EVENT is and process it accordingly
+	elsif( $EVENT eq "makeresult" ) { &respond_makeresult();	}
 
 } elsif( $ENV{REQUEST_METHOD} eq "POST" ) {
-
-} #EndPost
+	&usage();	
+} else {
+	&usage();	
+}
 
 exit(0);
 
 
 #################              #############################
+
+sub usage {
+
+print <<EOH;
+<HTML>
+<HEADER>
+</HEADER>
+<BODY BGCOLOR=WHITE>
+<FONT COLOR=RED SIZE=+2>
+This method ($ENV{REQUEST_METHOD}) of interaction with this script is not in use.
+</FONT>
+</BODY>
+</HTML>
+EOH
+
+} #EndSub
 
 sub make_result_list() {
 
@@ -133,7 +142,7 @@ $RESULTS_OPTIONS
 </SELECT>
 </TD>
 </TR>
-<INPUT TYPE="HIDDEN" NAME="event" value="makeresult">
+<INPUT TYPE="HIDDEN" NAME="EVENT" value="makeresult">
 </FORM>
 </TABLE>
 <BODY>
@@ -156,16 +165,28 @@ $result=$in{RESULT};
 print <<EOH;
 <HTML>
 <BODY BGCOLOR=WHITE>
-<H4>Placing order for $order ( $ORDERS{$order} ) Resulting as ($result) </H4>
-<PRE>
+<CENTRE>
+<TABLE WIDTH=100% BORDER=1>
+<TR>
+<TH COLSPAN=2>
+<H4>Order (<i>$order</i>) of type (<i>$ORDERS{$order}</i>) Template (<i>$result</i>)</H4>
+</TH></TR>
 EOH
 
 if( $ORDERS{$order} && $RESULTS{$result} ) {
 
-# Determine filename to read result
+# Detemine result type 
+$ORDER_TYPE=$ORDERS{$order};
+$ORDER_CATEGORY=$RESULT_MAP{$ORDER_TYPE};
+
+if( ! $RESULT_MAP{$ORDER_TYPE} ) { 
+  $ORDER_CATEGORY=$RESULT_MAP{"*"}; #Take the default
+}
+
+# Determine template filename to read result from.
 $FILENAME=$TEMPLATE_DIR."/".$result;
 
-# Read in the result file
+# Read in the template result file
 $content = `cat $FILENAME`;
 
 # Prepare data
@@ -176,45 +197,66 @@ chomp($DATE);
 $CONTEXT{DATE}=$DATE;
 $CONTEXT{ORDER}=$order;
 
+print <<EOH;
+<TR BGCOLOR=CYAN><TH COLSPAN=2><H5>$ORDER_CATEGORY</H5</TH></TR>
+<TR><TH>PROCESS</TH><TD>$RESULT_PROCS{$ORDER_CATEGORY}</TD></TR>
+<TR><TH>FILE</TH><TD>$RESULT_FILES{$ORDER_CATEGORY}</TD></TR>
+
+<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Data</H4></TH></TR>
+EOH
+
 # Process all replacements
 foreach $element (keys %CONTEXT) {
 	$content =~ s/\$$element/$CONTEXT{$element}/g;
+	print "<TR><TH ALIGN=LEFT>$element</TH><TD>$CONTEXT{$element}</TD></TR>\n";
 }
+
+$next = &getNextSpoolNum($GW_SPOOL);
+
+print <<EOH;
+<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Resulting Transaction:</H4></TH></TR>
+<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>$content</PRE></TD></TR>
+EOH
 
 # Content now is ready for output
+$outputfilename = "$GW_SPOOL/$next.$RESULT_FILES{$ORDER_CATEGORY}";
+$copycmd="$CP $outputfilename $RESULT_DIR/$RESULT_FILES{$ORDER_CATEGORY}";
+$runcmd ="$runGwProc $RESULT_PROCS{$ORDER_CATEGORY}";
 
-$ORDER_TYPE=$ORDERS{$order};
+$request = "$copycmd\n$runcmd\n";
 
-#foreach $e (keys %RESULT_MAP) {
-#	print "$e -- $RESULT_MAP{$e}\n";
+&pushSpoolRequest($GW_SPOOL,$next,$request);
+
+if( $ERRORSTR ) {
+print <<EOH;
+<TR BGCOLOR=RED><TH COLSPAN=2><H4>Failed to Schedule Request - $next</H4></TH></TR>
+<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>$ERRORSTR</PRE></TD></TR>
+EOH
+} else {
+print <<EOH;
+<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Schedule Request - $next</H4></TH></TR>
+<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>SPOOL($GW_SPOOL)<HR WIDTH=70%>REQUEST:\n$request</PRE></TD></TR>
+EOH
+}
+
+# Result to $outputfilename\n";
+
+# open(output,"> $outputfilename") || die("Could not open file ($!): $outputfilename");
+# print output $content;
+# close(output);
+#if( ! &execute("$runGwProc $RESULT_PROCS{$ORDER_CATEGORY}") ) {
+#	print "Started Process  $RESULT_PROCS{$ORDER_CATEGORY}";
+#} else {
+#	print "Something wrong? ($error_code):\n$result\n";
 #}
 
-$ORDER_CATEGORY=$RESULT_MAP{$ORDER_TYPE};
-
-if( ! $RESULT_MAP{$ORDER_TYPE} ) { 
-  $ORDER_CATEGORY=$RESULT_MAP{"*"}; #Take the default
-}
-
-$outputfilename = $RESULT_DIR."/".$RESULT_FILES{$ORDER_CATEGORY};
-print "Writing $ORDER_TYPE ($ORDER_CATEGORY) Result to $outputfilename\n";
-
-open(output,"> $outputfilename") || die("Could not open file ($!): $outputfilename");
-print output $content;
-close(output);
-
-
-if( ! &execute("$runGwProc $RESULT_PROCS{$ORDER_CATEGORY}") ) {
-	print "Started Process  $RESULT_PROCS{$ORDER_CATEGORY}";
 } else {
-	print "Something wrong? ($error_code):\n$result\n";
-}
-
-} else {
-	print "<FONT COLOR=red>Error: Unavailable Order ($order) or result ($result)</FONT>\n";
+	print "<TR><TH><FONT COLOR=red>Error: Unavailable Order ($order) or result ($result)</FONT></TH></TR>";
 }
 	
 print <<EOH;
-</PRE>
+</TABLE>
+</CENTRE>
 <BODY>
 </HTML>
 EOH
@@ -232,4 +274,3 @@ sub execute {
  if ( $? ) { $error_code = $? >> 8; return $error_code; }
  else {  return 0; }
 } #EndSub Execute
-
