@@ -16,10 +16,14 @@
 #
 # SYBASE_DUMPS	directory where the dumps (demoOdr and demoQueues) are stored
 # SA_PWD	password for sa database user
-# DATADEV	device name for modelOdr modelQueues
-# LOGDEV	device name for modelOdr and modelQueues log
+
+# ODR_DATADEV	device name for modelOdr data
+# ODR_LOGDEV	device name for modelOdr log
 # ODRSIZE	size of modelOdr
 # ODRLOGSIZE	size of modelOdr log
+#
+# Q_DATADEV	device name for modelQueues data
+# Q_LOGDEV	device name for modelQueues log
 # QUEUESIZE	size of modelQueues
 # QUEUELOGSIZE	size of modelQueues log
 #
@@ -95,7 +99,7 @@ function reloadOdr {
  doSaCommand "Dropping $DBNAME" \
 	"drop database $DBNAME"
  doSaCommand "Creating new $DBNAME" \
-	"create database $DBNAME on $DATADEV=$ODRSIZE log on $LOGDEV=$ODRLOGSIZE for load"
+	"create database $DBNAME on $ODR_DATADEV=$ODRSIZE log on $ODR_LOGDEV=$ODRLOGSIZE for load"
  doSaCommand "Loading data into $DBNAME" \
 	"load database $DBNAME from '$SYBASE_DUMPS/demoOdr'"
  doSaCommand "Bring $DBNAME online" \
@@ -112,7 +116,7 @@ function reloadQueues {
  doSaCommand "Dropping $DBNAME" \
 	"drop database $DBNAME"
  doSaCommand "Creating new $DBNAME" \
-	"create database $DBNAME on $DATADEV=$QUEUESIZE log on $LOGDEV=$QUEUELOGSIZE for load"
+	"create database $DBNAME on $Q_DATADEV=$QUEUESIZE log on $Q_LOGDEV=$QUEUELOGSIZE for load"
  doSaCommand "Loading data into $DBNAME" \
 	"load database $DBNAME from '$SYBASE_DUMPS/demoQueues'"
  doSaCommand "Bring $DBNAME online" \
