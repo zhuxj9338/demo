@@ -105,18 +105,5 @@ if( -f $bbfilename ) {
 
 } #EndSub
 
-$tr_num = &loadBB(shift(@ARGV));
 
-print "Number of Transactions: $tr_num\n"; 
-
-foreach $msg_body (@msg_list) {
-	$SG = &take_hl7($msg_body);
-        print "Segment count: $SG\n";
-
-	$REQUEST="ORC.2"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-	$REQUEST="ORC.4"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-	$REQUEST="ORC.8"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-	$REQUEST="OBR.2"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-	$REQUEST="OBR.3"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
-
-}
+return 1;

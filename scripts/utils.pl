@@ -96,4 +96,13 @@ sub matchPattern {
 
 } #EndSub
 
+sub add_z {
+ local($num) = @_;
+ local($len);
+ $len = length $num;
+ if( $len lt 2 ) {
+   return "0$num";
+ } else { return "$num"; }
+}
 
+return 1;

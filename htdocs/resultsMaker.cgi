@@ -6,8 +6,8 @@ require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
 # Load all the common settings and command definitions that will be used in this script.
 #
 
-require '/global/vendor/apache/demo/settings/settings.pl' 
-        || die ("Could not open settings.pl");
+require '/global/vendor/apache/demo/scripts/common.pl' 
+        || die ("Could not open common.pl");
 
 ########################################################################
 
@@ -274,3 +274,24 @@ sub execute {
  if ( $? ) { $error_code = $? >> 8; return $error_code; }
  else {  return 0; }
 } #EndSub Execute
+
+
+sub test {
+ $tr_num = &loadBB(shift(@ARGV));
+
+  print "Number of Transactions: $tr_num\n";
+
+   foreach $msg_body (@msg_list) {
+        $SG = &take_hl7($msg_body);
+        print "Segment count: $SG\n";
+
+        $REQUEST="ORC.2"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
+        $REQUEST="ORC.4"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
+        $REQUEST="ORC.8"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
+        $REQUEST="OBR.2"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
+        $REQUEST="OBR.3"; print "$REQUEST=". &get_hl7($REQUEST)."\n";
+
+  }
+
+} #EndSub
+

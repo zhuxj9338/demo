@@ -6,8 +6,8 @@ require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
 # Load all the common settings and command definitions that will be used in this script.
 #
 
-require '/global/vendor/apache/demo/settings/settings.pl' 
-        || die ("Could not open settings.pl");
+require '/global/vendor/apache/demo/scripts/common.pl' 
+        || die ("Could not open common.pl");
 
 ########################################################################
 

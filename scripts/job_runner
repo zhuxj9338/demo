@@ -14,8 +14,8 @@
 use sigtrap;
 use Socket;
 
-require '/global/vendor/apache/demo/settings/settings.pl'
-	|| die ("Could not open settings.pl");
+require '/global/vendor/apache/demo/scripts/common.pl'
+	|| die ("Could not open common.pl");
 
 ########################
 # Configurable options
