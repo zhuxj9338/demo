@@ -1,3 +1,6 @@
+Installing:
+-----------
+
 * Web Server setting
 $HTTPD_HOME/conf/httpd.conf , add the following to the end of the file:
 ----------------------------------------
