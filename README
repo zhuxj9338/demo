@@ -19,8 +19,8 @@ fi
 
 * Startup and Shutdown,
 #cd /etc/rc3.d/
-#ln -s /global/vendor/apache/demo/scripts/initDemo.ksh S99demo 
-#cd /etc/rc0.d #ln -s /global/vendor/apache/demo/scripts/initDemo.ksh K08demo
+#ln -s /global/vendor/apache/demo/scripts/initDemo.sh S99demo 
+#cd /etc/rc0.d #ln -s /global/vendor/apache/demo/scripts/initDemo.sh K08demo
 
 * Other Settings to ensure this will work in the current system, Change in this file: /global/vendor/apache/demo/demo.profile
 ## WHERE ARE THE SYBASE DATABASE DUMPS? of demoOdr and demoQueues SYBASE_DUMPS=/sybdmp; export SYBASE_DUMPS
