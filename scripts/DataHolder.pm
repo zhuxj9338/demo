@@ -21,7 +21,7 @@ sub new {
 	# print "Copy [".scalar(keys %INIT)."]\n";
 
 	foreach $k (keys %INIT) {
-		$self{$k}=$INIT{$k};
+		$self->{$k}=$INIT{$k};
 	}
 
 	$Instance++;
@@ -43,12 +43,12 @@ sub getAll {
 sub save {
         my($self,$name,$value) = @_;
 	# print "Saving ($name) as ($value)\n";
-        $self{$name}=$value;
+        $self->{$name}=$value;
 }
 
 sub get {
         my($self,$name) = @_;
-        return $self{$name};
+        return $self->{$name};
 }
 
 sub getInstanceCount {

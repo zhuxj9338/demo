@@ -1,5 +1,9 @@
 #!/usr/bin/perl
 
+BEGIN {
+push(@INC,"/global/vendor/apache/demo/scripts/");
+}
+
 require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
 
 ########################################################################

@@ -53,7 +53,7 @@ sub mine_data {
 
 
  # 1. Get the Transaction Key
- @data = &get_hl7($HL7_TR_MASTER_KEY,$msg);
+ @data = &matchHL7Msg($HL7_TR_MASTER_KEY,$msg);
 
  die("More than 1 Key ($HL7_TR_MASTER_KEY) in Transaction?") if( scalar(@data) > 1 );
 
@@ -64,7 +64,7 @@ sub mine_data {
  # 2. Get all the global data
  for( $sk=0; $sk < scalar(@HL7_TR_GLOBAL); $sk++) {
 
-	@data = &get_hl7(@HL7_TR_GLOBAL[$sk],$msg);
+	@data = &matchHL7Msg(@HL7_TR_GLOBAL[$sk],$msg);
  	die("No more that 1 Value expected for @HL7_TR_GLOBAL[$sk]") if( scalar(@data) > 1 );
 	if( @data[0] ) {
 	   $global_tr_data{@HL7_TR_GLOBAL[$sk]}=@data[0];
@@ -92,7 +92,7 @@ sub mine_data {
 
 		$subkey=@HL7_TR_SUB_KEYS[$sk];
 
-		$current = &getMatch($subkey, $currentseg );
+		$current = &matchHL7Seg($subkey, $currentseg );
 
 		if( $current ) {
 
@@ -114,7 +114,7 @@ sub mine_data {
 # Given a HL7 segment and field identifiers like "OBR.2" or "OBR.3.1"
 # Return that value out of the globaly loaded HL7 Transaction @MSG
 ##
-sub get_hl7 {
+sub matchHL7Msg {
  local($request,$msg) = @_;
 
  # Get the reference
@@ -126,7 +126,7 @@ sub get_hl7 {
 
  local($s);
  for( $s=0;  $s < scalar(@MSG); $s++ ) {
-	$value = &getMatch($request,@MSG[$s]);
+	$value = &matchHL7Seg($request,@MSG[$s]);
 	# Only take none zero length values
 	push(@result,$value) if( length($value) >= 1 );
  } #EndFor
@@ -135,10 +135,10 @@ sub get_hl7 {
 
  return @result;
 
-} #EndSub get_hl7
+} #EndSub matchHL7Msg
 
 
-sub getMatch {
+sub matchHL7Seg {
 
  local($request,$segment) = @_;
 

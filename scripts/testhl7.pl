@@ -17,6 +17,7 @@ require '/global/vendor/apache/demo/scripts/common.pl'
 	local $msg = @msg_list[$i];
 	#print "Message ($msg)\n";
 	&mine_data($msg);
+
  } #EndForEach
 
  print "Created " . DataHolder->getInstanceCount() ."\n";
@@ -26,7 +27,8 @@ require '/global/vendor/apache/demo/scripts/common.pl'
  print "Num = ".scalar(@all)."\n";
 
  for $dh (@all) {
-	print "Showing ".ref($dh)."\n";
+	print "Showing ".ref($dh)." - ".$dh."\n";
+
 
 	print "Globals:\n";
 
