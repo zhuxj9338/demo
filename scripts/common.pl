@@ -57,5 +57,6 @@ if( $ENV{SPOOL_HOME} ) {
 
 $GW_SPOOL="$SPOOL_HOME/gwmodel.oacis";
 $ROOT_SPOOL="$SPOOL_HOME/root.other";
+$APPSRV_SPOOL="$SPOOL_HOME/appsrv.oacis";
 
 return 1;
