@@ -21,6 +21,11 @@ function load {
 } #EndFunction
 
 function drop {
+
+	BACKUP="${DATA}$2"
+
+	if [ -f $BACKUP ]; then
+
 	print "Dropping $1 $2\n"
 
 print "
@@ -33,6 +38,10 @@ IF EXISTS (SELECT name
         END
 GO
 " | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
+
+	else
+		print "WILL NOT DROP ($2) As there is NO Backup ($BACKUP)"
+	fi
 
 }
 
