@@ -1,17 +1,12 @@
 #!/usr/bin/perl
 
-BEGIN {
-push(@INC,"/global/vendor/apache/demo/scripts/");
-}
-
 require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
 
 ########################################################################
 # Load all the common settings and command definitions that will be used in this script.
 #
 
-require '/global/vendor/apache/demo/scripts/common.pl' 
-        || die ("Could not open common.pl");
+require '/global/vendor/apache/demo/scripts/common.pl' || die ("Could not open common.pl");
 
 ########################################################################
 
@@ -37,15 +32,15 @@ if( $ENV{REQUEST_METHOD} eq "GET" ) {
 
 	# If there is no EVENT, this is must be the first submission to this script.
 	# Print the main page
-	if( ! $EVENT) { &print_makeresult(); }
-
+	if( ! $EVENT) { &print_main(); }
 	# Else: Check what the requested EVENT is and process it accordingly
-	elsif( $EVENT eq "makeresult" ) { &respond_makeresult();	}
+	elsif( $EVENT eq "MAKEDATA" ) { &respond_makedata();	}
+	elsif( $EVENT eq "SELECTTEMPLATE" ) { &print_datasource_and_templates();	}
 
 } elsif( $ENV{REQUEST_METHOD} eq "POST" ) {
 	&usage();	
 } else {
-	&usage();	
+	&usage();
 }
 
 exit(0);
@@ -69,202 +64,392 @@ EOH
 
 } #EndSub
 
-sub make_result_list() {
+sub make_template_fileList() {
 
 opendir(tmplt,"$TEMPLATE_DIR") || die("Could not open dir ($!): $TEMPLATE_DIR");
 
+ local($ALL_OPTIONS);
  while($entry = readdir tmplt) {
 	$filename = $TEMPLATE_DIR."/".$entry;
+	next if( $filename =~ /$settings_file/ );
 	if( -f $filename ) {
 		$result_count++;
 		$OPTION="";
 		$OPTION=" SELECTED " if ($result_count==1);
-		$RESULTS_OPTIONS .= "<OPTION $OPTION>$entry\n";
-
+		$ALL_OPTIONS .= "<OPTION $OPTION>$entry\n";
 		$RESULTS{$entry}++;
 	}
  }
 
-closedir(tmplt);
+ closedir(tmplt);
+ return $ALL_OPTIONS;
 
 } #EndSub
 
-sub make_order_list() {
+sub make_template_dirList() {
 
- $tr_num = &loadBB($ORDERS_FILE);
+ opendir(tmplt,"$TEMPLATE_DIR") || die("Could not open dir ($!): $TEMPLATE_DIR");
+ local($ALL_OPTIONS);
+ $ALL_OPTIONS='';
+ while($entry = readdir tmplt) {
+	$filename = $TEMPLATE_DIR."/".$entry;
+	next if( $filename =~ /\./ );
+	next if( $filename =~ /\.\./ );
+	if( -d $filename ) {
+		$result_count++;
+		$OPTION="";
+		$OPTION=" SELECTED " if ($result_count==1);
+		$ALL_OPTIONS .= "<OPTION $OPTION>$entry\n";
+		# ${$entry}++;
+	}
+ }
+
+ closedir(tmplt);
+ return $ALL_OPTIONS;
+
+} #EndSub
+
+sub load_datasource {
+
+ local($tr_num,$i);
+
+ $tr_num = &loadBB($HL7_DATASOURCE);
 
  for( $i = 0; $i < $tr_num ; $i++ ) {
         local $msg = @msg_list[$i];
         &mine_data($msg);
  } #EndForEach
 
- # print "Created " . DataHolder->getInstanceCount() ."\n";
+ return $i;
+
+}
+
+##
+# Returns the display data for a given $dh  (DataHolder) 
+# as per settings  from @SELECTION_DISPLAY and $SELECTION_DISPLAYFORMAT
+##
+sub getDataSourceDisplay {
+ 
+ local($DH) = @_;
+
+ undef @DISPLAY_DATA;
+
+ $KEY=$DH->get($SELECTION_KEY);
+
+  return if( ( ! $KEY ) || ( length($KEY) < 1 ) );
+
+  for $displayelement (@SELECTION_DISPLAY) {
+	# print "Getting ($displayelement) = (".$DH->get($displayelement).")<BR>\n";
+	push(@DISPLAY_DATA,$DH->get($displayelement));
+  }
+
+  return sprintf($SELECTION_DISPLAYFORMAT,@DISPLAY_DATA);
+
+}
+
+sub make_datasource_list() {
+
+ &load_datasource();
 
  @all = @{ DataHolder->getAll() };
 
- # print "Num = ".scalar(@all)."\n";
+ local($ALL_OPTIONS,@DISPLAY_DATA);
 
  for $dh (@all) {
 
-        #for( $sk=0; $sk < scalar(@HL7_TR_GLOBAL); $sk++) {
-        #print @HL7_TR_GLOBAL[$sk]."=".$dh->get(@HL7_TR_GLOBAL[$sk])."\n";
-        #}
+	$DISPLAY= &getDataSourceDisplay($dh);
+	next if ( ! $DISPLAY || length($DISPLAY) < 1 );
 
-        #print "SubKeys:\n";
-        #for( $sk=0; $sk < scalar(@HL7_TR_SUB_KEYS); $sk++) {
-        #print @HL7_TR_SUB_KEYS[$sk]."=".$dh->get(@HL7_TR_SUB_KEYS[$sk])."\n";
-        #}
-
-	$KEY=$dh->get("OBR.2.1");
-	$DISPLAY=$dh->get("PID.5.1")." ".$dh->get("PID.5.2");
-
-	$order_count++;
+	$datasource_count++;
 	$OPTION="";
-	$OPTION=" SELECTED " if( $order_count == 1 );
-	$ORDERS_OPTIONS .= "<OPTION VALUE=\"$KEY\" $OPTION>$order_count - $DISPLAY\n";
+	$OPTION=" SELECTED " if( $datasource_count == 1 );
+	$ALL_OPTIONS .= "<OPTION VALUE=\"$KEY\" $OPTION>$datasource_count - $DISPLAY\n";
 
  }
 
+ return $ALL_OPTIONS;
 
 } #End
 
-sub old_make_order_list() {
+sub print_main() {
 
-open(orders,"<$ORDERS_FILE") || die("Could not open file ($!): $ORDERS_FILE");
-while(<orders>) {
-	if( /OBR/ ) {
-		$order_count++;
-
-		local(@OBR_DETAILS) = split(/\|/,$_);
-		local(@id)=split(/\^/,@OBR_DETAILS[2]);
-		local($ID)=@id[0];
-		local(@exam_type)=split(/\^/,@OBR_DETAILS[4]);
-		local($TYPE)=@exam_type[0];
-
-		# Count uniq orders
-		$TYPE_NUM{$TYPE}++;
-
-		$ORDERS{$ID}=$TYPE;
-
-		$OPTION="";
-		$OPTION=" SELECTED " if( $order_count == 1 );
-
-		$ORDERS_OPTIONS .= "<OPTION VALUE=\"$ID\" $OPTION>$order_count - $TYPE [$TYPE_NUM{$TYPE} ]\n";
-	}
-} #EndWhile
-
-close(orders);
-
-} #End
-
-
-sub print_makeresult() {
-
-&make_order_list();
-&make_result_list();
+$OPTIONS=&make_template_dirList();
 
 print <<EOH;
 <HTML>
 <BODY BGCOLOR=WHITE>
-<TABLE BORDER=1>
-<FORM ACTION="$ENV{SCRIPT_NAME}"  METHOD=GET NAME="makeresult">
-<TR><TH COLSPAN=2><INPUT TYPE=SUBMIT VALUE="Make Result"></TH></TR>
-<TR><TH>Placed Orders</TH><TH>Available Results</TH></TR>
+<TABLE WIDTH=100% BORDER=1>
+
+<FORM ACTION="$ENV{SCRIPT_NAME}"  METHOD=GET NAME="SELECTTEMPLATE">
+<INPUT TYPE="HIDDEN" NAME="EVENT" value="SELECTTEMPLATE">
+<TR><TD COLSPAN><H4>Please Select Template Work Area<H4></TD></TR>
 <TR>
-
-
 <TD>
-<SELECT NAME="ORDER" SIZE=10>
-$ORDERS_OPTIONS
+<SELECT WIDTH=100% NAME="TEMPLATE" SIZE=5>
+$OPTIONS
 </SELECT>
 </TD>
 
-<TD>
-<SELECT NAME="RESULT" SIZE=10>
-$RESULTS_OPTIONS
-</SELECT>
-</TD>
-</TR>
-<INPUT TYPE="HIDDEN" NAME="EVENT" value="makeresult">
+<TR><TD ALIGN=RIGHT COLSPAN=2><INPUT TYPE=SUBMIT VALUE="NEXT >>"></TD></TR>
 </FORM>
 </TABLE>
 <BODY>
 </HTML>
 EOH
 
-
-
 } #End Sub
 
+sub check_settings() {
 
-sub respond_makeresult() {
+$TEMPLATE=$in{TEMPLATE};
+$TEMPLATE_DIR.="/$TEMPLATE";
+$settings_file = $TEMPLATE_DIR."/settings.pl";
 
-&make_order_list();
-&make_result_list();
+if( ! $TEMPLATE ) {
+	$ERROR .= "\tNO SELECTED TEMPLATE?\n";
+}
 
-$order=$in{ORDER};
-$result=$in{RESULT};
+if( ! -d $TEMPLATE_DIR ) {
+	$ERROR .= "\tTEMPLATE DIRECTORY DOES NOT EXIST?\n";
+}
+
+if( ! -f $settings_file ) {
+	$ERROR .= "\tTEMPLATE DIRECTORY DOES NOT HAVE A SETTINGS file?\n\t($settings_file)?\n";
+} else {
+   require $settings_file ||  ($ERROR.="Unable to load Settings file: $settings_file ($!)");
+}
+
+} #EndSub
+
+sub printERROR {
+
+print <<EOH;
+<PRE>
+<FONT COLOR=RED>
+ERROR:
+$ERROR\n
+</FONT>
+</PRE>
+EOH
+
+} #EndSub
+
+
+sub print_datasource_and_templates() {
+
+print <<EOH;
+<HTML>
+<BODY BGCOLOR=WHITE>
+EOH
+
+&check_settings();
+
+if( $ERROR ) {
+	&printERROR();
+	return;
+}
+
+$TEMPLATE_FILE_OPTIONS=&make_template_fileList();
+$DATASOURCE_OPTIONS=&make_datasource_list();
+
+print <<EOH;
+<TABLE WIDTH=100% BORDER=1>
+<FORM ACTION="$ENV{SCRIPT_NAME}"  METHOD=GET NAME="MAKEDATA">
+<INPUT TYPE="HIDDEN" NAME="EVENT" value="MAKEDATA">
+<INPUT TYPE="HIDDEN" NAME="TEMPLATE" value="$TEMPLATE">
+<TR><TH COLSPAN=2>TEMPLATE WORK AREA: $in{TEMPLATE}</TH></TR>
+<TR><TH>Data Source</TH><TH>Templates</TH></TR>
+<TR>
+<TD>
+<SELECT NAME="DATASOURCE" SIZE=10>
+$DATASOURCE_OPTIONS
+</SELECT>
+</TD>
+<TD>
+<SELECT NAME="TEMPLATEFILE" SIZE=10>
+$TEMPLATE_FILE_OPTIONS
+</SELECT>
+</TD>
+</TR>
+<TR><TH ALIGN=RIGHT COLSPAN=2><INPUT TYPE=SUBMIT VALUE="NEXT >>"></TH></TR>
+</FORM>
+</TABLE>
+<BODY>
+</HTML>
+EOH
+
+} #End Sub print_datasource_and_templates
+
+
+
+##
+# Locates the Data and a Template, merge and kick a job to process in the gateway
+##
+sub respond_makedata() {
+
+print <<EOH;
+<HTML>
+<BODY BGCOLOR=WHITE>
+EOH
+
+&check_settings();
+
+$TEMPLATE_FILE_OPTIONS=&make_template_fileList();
+
+$TEMPLATE_FILE="$TEMPLATE_DIR/$in{TEMPLATEFILE}";
+
+if( ! $in{TEMPLATEFILE} || ( ! -f $TEMPLATE_FILE )) {
+   $ERROR .= "\tNone existing template or file? ($in{TEMPLATEFILE}) : ($TEMPLATE_FILE)\n";
+}
+
+$DATASOURCE=$in{DATASOURCE};
+
+if( ! $in{DATASOURCE} ) {
+   $ERROR .= "\tNo Selected Data Source? ($in{DATASOURCE})\n";
+}
+
+if( $ERROR ) {
+	printERROR();
+	return;
+}
+
+ &load_datasource();
+
+ ## Find the Transaction in question
+
+ @all = @{ DataHolder->getAll() };
+
+ for $dh (@all) {
+
+	$datasource_count++;
+
+	$KEY=$dh->get($SELECTION_KEY);
+
+	next if( ( ! $KEY ) || ( length($KEY) < 1 ) );
+
+	if( $KEY ne $DATASOURCE ) {
+		$FOUND=$dh;
+		last;
+	} 
+
+
+ } #EndFor
+
+ if( ! $FOUND ) {
+   $ERROR .= "\tNo Selected Data Source? ($in{DATASOURCE})\n";
+ }
+
+ if( $ERROR ) {
+	printERROR();
+	return;
+ }
+
+ $DISPLAY=&getDataSourceDisplay($FOUND);
+
+ if( ! $DISPLAY || length($DISPLAY) < 1 ) {
+   $ERROR .= "\tUnable to get DISPLAY information for DATASOURCE($in{DATASOURCE})\n";
+ }
+
+ if( $ERROR ) {
+	printERROR();
+	return;
+ }
 
 print <<EOH;
 <HTML>
 <BODY BGCOLOR=WHITE>
 <CENTRE>
 <TABLE WIDTH=100% BORDER=1>
+<TR><TH>DATA SOURCE</TH><TH>TEMPLATE</TH></TR>
 <TR>
-<TH COLSPAN=2>
-<H4>Order (<i>$order</i>) of type (<i>$ORDERS{$order}</i>) Template (<i>$result</i>)</H4>
+<TH>$DATASOURCE - $DISPLAY</TH>
+<TH>$in{TEMPLATEFILE}</TH>
 </TH></TR>
 EOH
 
-if( $ORDERS{$order} && $RESULTS{$result} ) {
 
 # Detemine result type 
-$ORDER_TYPE=$ORDERS{$order};
-$ORDER_CATEGORY=$RESULT_MAP{$ORDER_TYPE};
+$DATASOURCE_TYPE=$FOUND->get($SELECTION_CATEGORY_KEY);
 
-if( ! $RESULT_MAP{$ORDER_TYPE} ) { 
-  $ORDER_CATEGORY=$RESULT_MAP{"*"}; #Take the default
+if( ! $DATASOURCE_TYPE || length($DATASOURCE_TYPE) < 1 ) {
+   $ERROR .= "\tUnable to find DATASOURCE_TYPE\n\tUsing SELECTION_CATEGORY_KEY($SELECTION_CATEGORY_KEY) for DATASOURCE($in{DATASOURCE})\n";
 }
 
-# Determine template filename to read result from.
-$FILENAME=$TEMPLATE_DIR."/".$result;
+ if( $ERROR ) {
+	printERROR();
+	return;
+ }
 
-# Read in the template result file
-$content = `cat $FILENAME`;
+$DATASOURCE_CATEGORY=$RESULT_MAP{$DATASOURCE_TYPE};
+
+if( ! $RESULT_MAP{$DATASOURCE_TYPE} ) { 
+  $DATASOURCE_CATEGORY=$RESULT_MAP{"*"}; #Take the default
+}
+
+
+if( ! $DATASOURCE_CATEGORY || length($DATASOURCE_CATEGORY) < 1 ) {
+   $ERROR .= "\tUnable to find DATASOURCE_CATEGORY\n\tUsing SELECTION_CATEGORY_KEY($SELECTION_CATEGORY_KEY) for DATASOURCE($in{DATASOURCE})\n";
+}
+
+ if( $ERROR ) {
+	printERROR();
+	return;
+ }
+
+
+# Read in the TEMPLATE
+$content = `cat $TEMPLATE_FILE`;
 
 # Prepare data
 $DATE=`date +'%Y%m%d%H%M%S'`;
 chomp($DATE);
 
 # Put data in hashtable to be used for replacements
-$CONTEXT{DATE}=$DATE;
-$CONTEXT{ORDER}=$order;
+$FOUND->save('DATE',$DATE);
 
 print <<EOH;
-<TR BGCOLOR=CYAN><TH COLSPAN=2><H5>$ORDER_CATEGORY</H5</TH></TR>
-<TR><TH>PROCESS</TH><TD>$RESULT_PROCS{$ORDER_CATEGORY}</TD></TR>
-<TR><TH>FILE</TH><TD>$RESULT_FILES{$ORDER_CATEGORY}</TD></TR>
+<TR BGCOLOR=CYAN><TH COLSPAN=2><H5>$DATASOURCE_CATEGORY</H5</TH></TR>
+<TR><TH>PROCESS</TH><TD>$RESULT_PROCS{$DATASOURCE_CATEGORY}</TD></TR>
+<TR><TH>FILE</TH><TD>$RESULT_FILES{$DATASOURCE_CATEGORY}</TD></TR>
 
 <TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Data</H4></TH></TR>
 EOH
 
-# Process all replacements
-foreach $element (keys %CONTEXT) {
-	$content =~ s/\$$element/$CONTEXT{$element}/g;
-	print "<TR><TH ALIGN=LEFT>$element</TH><TD>$CONTEXT{$element}</TD></TR>\n";
+# Process all replacements on HL7_TR_GLOBAL
+for( $k = 0; $k < scalar(@HL7_TR_GLOBAL); $k++ ) {
+	$element = @HL7_TR_GLOBAL[$k];
+	undef $DATA;
+	$DATA=$FOUND->get($element);
+	if($DATA) {
+		$content =~ s/\$$element/$DATA/g;
+		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
+	}
 }
+
+
+# Process all replacements on HL7_TR_SUB_KEYS
+for( $k = 0; $k < scalar(@HL7_TR_SUB_KEYS); $k++ ) {
+	$element = @HL7_TR_SUB_KEYS[$k];
+	undef $DATA;
+	$DATA=$FOUND->get($element);
+	if($DATA) {
+		$content =~ s/\$$element/$DATA/g;
+		print "<TR><TH ALIGN=LEFT>$element</TH><TD>$DATA</TD></TR>\n";
+	}
+}
+
 
 $next = &getNextSpoolNum($GW_SPOOL);
 
-print <<EOH;
-<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Resulting Transaction:</H4></TH></TR>
-<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>$content</PRE></TD></TR>
-EOH
+#print <<EOH;
+#<TR BGCOLOR=CYAN><TH COLSPAN=2><H4>Resulting Transaction:</H4></TH></TR>
+#<TR><TD COLSPAN=2 ALIGN=LEFT><PRE>$content</PRE></TD></TR>
+#EOH
 
 # Content now is ready for output
-$outputfilename = "$GW_SPOOL/$next.$RESULT_FILES{$ORDER_CATEGORY}";
-$copycmd="$CP $outputfilename $RESULT_DIR/$RESULT_FILES{$ORDER_CATEGORY}";
-$runcmd ="$runGwProc $RESULT_PROCS{$ORDER_CATEGORY}";
+$outputfilename = "$GW_SPOOL/$next.$RESULT_FILES{$DATASOURCE_CATEGORY}";
+$copycmd="$CP $outputfilename $RESULT_DIR/$RESULT_FILES{$DATASOURCE_CATEGORY}";
+$runcmd ="$runGwProc $RESULT_PROCS{$DATASOURCE_CATEGORY}";
 
 $request = "$copycmd\n$runcmd\n";
 
@@ -281,21 +466,6 @@ print <<EOH;
 <TR><TD COLSPAN=2 ALIGN=LEFT><PRE>SPOOL($GW_SPOOL)<HR WIDTH=70%>REQUEST:\n$request</PRE></TD></TR>
 EOH
 }
-
-# Result to $outputfilename\n";
-
-# open(output,"> $outputfilename") || die("Could not open file ($!): $outputfilename");
-# print output $content;
-# close(output);
-#if( ! &execute("$runGwProc $RESULT_PROCS{$ORDER_CATEGORY}") ) {
-#	print "Started Process  $RESULT_PROCS{$ORDER_CATEGORY}";
-#} else {
-#	print "Something wrong? ($error_code):\n$result\n";
-#}
-
-} else {
-	print "<TR><TH><FONT COLOR=red>Error: Unavailable Order ($order) or result ($result)</FONT></TH></TR>";
-}
 	
 print <<EOH;
 </TABLE>
@@ -304,7 +474,9 @@ print <<EOH;
 </HTML>
 EOH
 
-} #End Sub
+} #End Sub respond_makedata
+
+
 
 ##
 # Will Execute a command, return 0 for Success, any other value for error

@@ -2,6 +2,11 @@
 # Locations
 ##
 
+BEGIN {
+push(@INC,"/global/vendor/apache/demo/scripts/");
+}
+
+
 #### Include all required libraries
 
 require '/global/vendor/apache/demo/scripts/spool.pl' || die ("Could not open spool.pl");
@@ -13,7 +18,7 @@ require '/global/vendor/apache/demo/scripts/hl7.pl' || die ("Could not open hl7.
 
 $GWHOME="/home1/users/oacis/model/gateway";
 
-$ORDERS_FILE=$GWHOME."/data/SaveBB/cma_orders.bb";
+$HL7_DATASOURCE=$GWHOME."/data/SaveBB/cma_orders.bb";
 
 $SAMPLEDATA_HOME="/global/vendor/apache/sampledata";
 
@@ -23,20 +28,7 @@ $TEMPLATE_DIR = "$SAMPLEDATA_HOME/$SAMPLE_PROJECT/templates";
 
 $RESULT_DIR   = $GWHOME."/data";
 
-%RESULT_FILES= ("LAB","cma_lab_res_bb.bb",
-                                "RAD","cma_rad_res_bb.bb");
-
-%RESULT_PROCS= ("LAB","CMA_LAB_RES_BB",
-                                "RAD","CMA_RAD_RES_BB" );
-
-%RESULT_MAP  = ("CBC","LAB",
-                                "DPCXR","RAD",
-                                "DCH1","RAD",
-                                "*","LAB");   # Make a default entry
-
-
 $STATUS_FILE="/tmp/envcontrol.status";
-
 
 ##
 # Commands 
