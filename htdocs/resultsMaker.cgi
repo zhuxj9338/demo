@@ -463,7 +463,7 @@ print <<EOH;
 </TD></TR>
 EOH
 
-# $DEBUG=1;
+$DEBUG=1;
 
 if ( $DEBUG >=1 ) {
 print <<EOH;
@@ -529,6 +529,8 @@ sub replaceData {
 		}
 		# $CONTENT =~ s/\$$element/$DATA/g;
 
+		$replaced = "<B><FONT COLOR=RED>$replaced</FONT></B>" if( $replaced >= 1 );
+
 		print "<TR><TD ALIGN=LEFT>$element</TD><TD>$replaced</TD><TD>$DATA</TD></TR>\n";
 	} 
  } #EndForEach
@@ -551,7 +553,12 @@ sub cleanupData {
 		$CONTENT =~ s/\$$element//;
 		$replaced++;
 	}
-	print "<TR><TD ALIGN=LEFT>$element</TD><TD>$replaced</TD><TD>CLEANUP</TD></TR>\n" if( $replaced >= 1 );
+
+	if( $replaced >= 1 ) {
+		$replaced = "<B><FONT COLOR=RED>$replaced</FONT></B>";
+		print "<TR><TD ALIGN=LEFT>$element</TD><TD>$replaced</TD><TD>CLEANUP</TD></TR>\n";
+	}
+
  } #EndForEach
 
  return $CONTENT;

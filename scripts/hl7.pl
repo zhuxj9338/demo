@@ -45,7 +45,7 @@ sub mine_data {
  local(@MSG);
  @MSG = split(/\r/,$msg);
 
- local($current,$currentseg,$dh,$create_count);
+ local($current,$currentseg,$dh,$create_count,$copy);
 
  for( $seg=0; $seg < scalar(@MSG); $seg++) {
 
@@ -64,7 +64,12 @@ sub mine_data {
 				$dh = DataHolder->new(\%global_tr_data);
 				$create_count++;
 				$dh->save('COUNT',"$msg_num.$create_count");
-
+				$copy=$msg;
+				$copy =~ s/\r/\\013\n/g;
+				$copy =~ s/\n$//g;
+				$copy = ">".$copy;
+				$copy = $copy."<\n";
+				$dh->save('ALLDATA',$copy);
 			}
 			$dh->save($subkey,$current) if( length($current) >= 1 );
 		}
