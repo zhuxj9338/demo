@@ -1,0 +1,352 @@
+/*                           
+ **************************************************************************
+ *
+ *	Copyright (C) 2001 by DINMAR Consulting Inc.
+ *	All Rights Reserved.
+ *	Proprietary Source Code of DINMAR Consulting Inc.
+ *	Unauthorized Use or Disclosure Prohibited.
+ *
+ *	File name: oaRefreshDtm.syp
+ *	Stored Procedure name: oaRefreshDtm
+ *
+ *	Purpose: Update Serv, PatRes and Status table to bring all result dates 
+ *		to the current year.  The latest results will be set to the current
+ *		date time, and all other dates associated for each result will 
+ *		retain the its relationship with either Serv.startDtm or reqDtm(only if 
+ *		startDtm is NULL)
+ *
+ *	Note:	Update will be done in the block of 1000 SIDs for each PID, then
+ *		a CHECKPOINT will be performed to prevent the transaction log
+ *		being filled up. 
+ * 
+ *-------------------------------------------------------------------------
+ * MODIFICATION HISTORY
+ *-------------------------------------------------------------------------
+
+  File: $Id: oaRefreshDtm.syp,v 1.1 2003-01-14 21:42:05 builder Exp $
+  Last Check By [$Author: builder $] On [$Date: 2003-01-14 21:42:05 $]
+  Current Revision [$Revision: 1.1 $]
+  State [$State: Exp $]
+
+  Log History:
+
+  $Log: not supported by cvs2svn $
+  Revision 1.2  2003/01/14 21:39:24  builder
+  Cleanup and reCode
+
+  Revision 1.1.1.1  2002/10/23 20:43:41  builder
+  Builder Scripts
+
+ 
+ **************************************************************************
+ */
+
+IF EXISTS (SELECT name  FROM sysobjects  WHERE name = "oaRefreshDtm" AND type = "P")
+	BEGIN
+    	DROP PROC oaRefreshDtm
+	END
+GO
+
+CREATE PROCEDURE oaRefreshDtm
+AS
+
+DECLARE @currDtm datetime
+DECLARE	 @servTypeCd varchar(8)
+DECLARE	 @diffMaxResDtm float
+DECLARE	 @SID int, @PID int
+DECLARE @minSID int, @maxSID int
+
+declare 	@oldStartDtm datetime,
+	@oldEndDtm datetime,
+	@oldReqDtm datetime,
+	@oldReqStartDtm datetime,
+	@oldReqEndDtm datetime,
+	@oldSchedDtm datetime,
+	@oldLastChgDtm datetime,
+	@oldFinalDtm datetime,
+	@oldObservDtm datetime,
+	@oldLastEventDtm datetime,
+	@oldPlanDischDtm datetime,
+	@oldDxDtm datetime,
+	@oldPrcdrDtm datetime,
+	@oldStsDtm datetime,
+	@oldBaseDtm datetime,
+	@newStartDtm datetime, 
+	@newEndDtm datetime,
+	@newReqDtm datetime,
+	@newReqStartDtm datetime,
+	@newReqEndDtm datetime,
+	@newSchedDtm datetime,
+	@newLastChgDtm datetime,
+	@newFinalDtm datetime,
+	@newObservDtm datetime,
+	@newLastEventDtm datetime,
+	@newPlanDischDtm datetime,
+	@newDxDtm datetime,
+	@newPrcdrDtm datetime,
+	@newStsDtm datetime,
+	@newBaseDtm datetime
+
+-- change ZrEn.respStsCd of "GIM" and "HON" to NULL, since they are not
+-- in respStsCd codeview, and triggers prevent updates on ZrEn table
+update ZrEn set respStsCd = NULL where respStsCd in ("GIM", "HON")
+
+
+select @currDtm = max(lastResDtm) from PatRes where PID = 4000032
+--move 2 rows of 1998 dates in PatRes back to 1997 before the mass update
+if (@currDtm < "Jun 30 1998") 
+Begin
+    update PatRes set lastResDtm = "Jun 30 1997 11:45:00:000PM" where PID = 1000707 and servTypeCd="En"
+    update Serv set lastChgDtm = "Jun 30 1997 11:45:00:000PM" where SID = 2010032  and PID = 1000707 
+
+    update PatRes set lastResDtm = "Feb 18 1997  3:31:34:000AM"  where PID = 5000057 and servTypeCd="En"
+    update Serv set lastChgDtm = "Feb 18 1997  3:31:34:000AM" where SID = 6029270  and PID = 5000057 
+End
+update PatRes set lastResDtm = @currDtm where PID = 8000005 and servTypeCd="En"
+update Serv set lastChgDtm = @currDtm where SID = 2000  and PID = 8000005 
+update Serv set startDtm = @currDtm where SID = 2000  and PID = 8000005 
+
+update PatRes set lastResDtm = @currDtm where PID = 8000006 and servTypeCd="En"
+update Serv set lastChgDtm = @currDtm where SID = 2100  and PID = 8000006
+update Serv set startDtm = @currDtm where SID = 2100  and PID = 8000006
+
+update PatRes set lastResDtm = @currDtm where PID = 1 and servTypeCd="En"
+update Serv set lastChgDtm = @currDtm where SID = 35000  and PID = 1
+update Serv set startDtm = @currDtm where SID = 35000  and PID = 1
+
+
+-- set current datetime --
+select @currDtm = getdate()
+select @currDtm= dateadd(ms, (-1)*(datepart(ms, @currDtm)), @currDtm)	-- remove millsec from currDtm
+
+-- difference between the latest result and now
+SELECT @diffMaxResDtm = datediff(mi, max(lastResDtm), @currDtm) 
+FROM PatRes 
+
+-- Process all PIDs except the  system PID of 0 --
+DECLARE pid_cur CURSOR FOR
+SELECT PID FROM Pat where PID <>0
+FOR READ ONLY
+OPEN pid_cur 
+FETCH pid_cur INTO @PID
+
+WHILE (@@sqlstatus = 0)
+  BEGIN
+
+
+	SELECT 	@minSID = -1
+	SELECT 	@maxSID = 0
+		
+		-- get min SID of the patient as starting point
+		SELECT 	@minSID = min(SID) 
+		FROM	Serv 
+		WHERE	PID = @PID  
+
+		SET rowcount 1000
+		SELECT 	@maxSID = SID 
+		FROM 	Serv 
+		WHERE 	PID = @PID  order by SID
+		SET rowcount 0
+
+	-- process 1000 SIDs at a time to prevent tran log being filled up --
+	WHILE (@minSID < @maxSID)
+	   BEGIN
+
+		/* SELECT 	@minSID = min(SID) 
+		FROM	Serv 
+		WHERE	PID = @PID and -- lastChgDtm < >@currDtm
+
+		SET rowcount 1000
+		SELECT 	@maxSID = SID 
+		FROM 	Serv 
+		WHERE 	PID = @PID and SID > @minSID -- and lastChgDtm <> @currDtm
+		SET rowcount 0
+		*/
+
+		DECLARE sid_cur CURSOR FOR
+		SELECT SID FROM Serv
+		WHERE PID = @PID and SID BETWEEN @minSID AND @maxSID --AND lastChgDtm <> @currDtm
+		FOR READ ONLY
+		OPEN sid_cur 
+		FETCH sid_cur INTO @SID
+
+		BEGIN TRAN
+		WHILE (@@sqlstatus = 0 )
+		  BEGIN
+			SELECT	@oldStartDtm = startDtm,
+				@oldEndDtm = endDtm,
+				@oldReqDtm = reqDtm,
+				@oldReqStartDtm = reqStartDtm,
+				@oldReqEndDtm = reqEndDtm,
+				@oldSchedDtm = schedDtm,
+				@oldLastChgDtm = lastChgDtm,
+				@servTypeCd = servTypeCd
+			FROM 	Serv 
+			WHERE 	SID = @SID
+
+			SELECT	@oldStsDtm = stsDtm
+			FROM 	Status 
+			WHERE 	SID = @SID 
+	
+			SELECT 	@newStartDtm = NULL,
+				@newEndDtm = NULL,
+				@newReqDtm = NULL,
+				@newReqStartDtm = NULL,
+				@newReqEndDtm = NULL,
+				@newSchedDtm = NULL,
+				@newLastChgDtm = NULL,
+				@newFinalDtm = NULL,
+				@newObservDtm = NULL,
+				@newPlanDischDtm = NULL,
+				@newDxDtm = NULL,
+				@newPrcdrDtm = NULL,
+				@newStsDtm = NULL
+	
+			-- ------- set new Serv.startDtm and new Serv.reqDtm.  Either/Both fields can be used as the key field for Serv row
+			IF ( @oldStartDtm <> NULL)
+	 		  BEGIN
+				SELECT 	@newStartDtm = dateadd(mi, @diffMaxResDtm, @oldStartDtm)
+				SELECT 	@oldBaseDtm = @oldStartDtm
+				SELECT 	@newBaseDtm = @newStartDtm 
+
+				SELECT	@newReqDtm = DATEADD( mi, DATEDIFF( mi, @oldStartDtm, @oldReqDtm), @newStartDtm )
+			  END
+			ELSE IF ( @oldStartDtm = NULL AND @oldReqDtm <> NULL)
+			  BEGIN
+				-- use reqDtm as the base time --
+				SELECT  	@newReqDtm = dateadd(mi, @diffMaxResDtm, @oldReqDtm)
+				SELECT 	@oldBaseDtm = @oldReqDtm
+				SELECT 	@newBaseDtm = @newReqDtm 
+			  END
+	
+			-- -------set other new date fields in Serv -------	
+			SELECT	@newEndDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldEndDtm), @newBaseDtm )
+			SELECT	@newReqStartDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldReqStartDtm), @newBaseDtm )
+			SELECT	@newReqEndDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldReqEndDtm), @newBaseDtm )
+			SELECT	@newSchedDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldSchedDtm), @newBaseDtm )
+			SELECT 	@newLastChgDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldSchedDtm), @newBaseDtm )
+			SELECT 	@newStsDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldStsDtm ), @newBaseDtm )
+
+			-- -------set other new date fields in Z tables -------
+			IF (@servTypeCd = "Rd")
+			  BEGIN
+				SELECT 	@oldFinalDtm = finalDtm,
+					@oldObservDtm = observDtm
+				FROM 	ZrRd
+				WHERE 	SID = @SID
+			
+				SELECT	@newFinalDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldFinalDtm ), @newBaseDtm )
+				SELECT	@newObservDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldObservDtm ), @newBaseDtm )
+
+		   		UPDATE	 ZrRd
+   				SET	finalDtm = @newFinalDtm,
+					observDtm = @newObservDtm 
+	   			WHERE	SID = @SID
+			  END
+
+			ELSE IF ( @servTypeCd = "Al" )
+			  BEGIN
+				SELECT 	@oldLastEventDtm = lastEvntDtm
+				FROM 	ZrAl
+				WHERE 	SID = @SID
+
+				SELECT	@newLastEventDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldLastEventDtm ), @newBaseDtm )
+	
+				UPDATE	ZrAl
+			   	SET 	lastEvntDtm = @newLastEventDtm 
+   				WHERE	SID = @SID
+			  END
+
+			ELSE IF  (@servTypeCd = "En")
+			  BEGIN
+				SELECT 	@oldPlanDischDtm = planDischDtm
+				FROM 	ZrEn
+				WHERE 	ZrEn.SID = @SID 
+
+				SELECT 	@oldDxDtm = dxDtm
+				FROM 	ZrEnDx 
+				WHERE 	ZrEnDx.SID = @SID 
+
+				SELECT   @oldPrcdrDtm = prcdrDtm
+				FROM 	ZrEnPr
+				WHERE 	ZrEnPr.SID = @SID 
+
+				SELECT	@newPlanDischDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldPlanDischDtm ), @newBaseDtm )
+				SELECT	@newDxDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldDxDtm ), @newBaseDtm )
+				SELECT	@newPrcdrDtm = DATEADD( mi, DATEDIFF( mi, @oldBaseDtm, @oldPrcdrDtm ), @newBaseDtm )
+
+				-- with original modelnet sample data, dxDtm may end up with future time, 
+				-- so change back to one day back from now
+				if (@newDxDtm > @currDtm)
+					SELECT @newDxDtm = DATEADD (dd, -1 , @currDtm )
+
+		   		UPDATE	ZrEn
+   				SET	planDischDtm = @newPlanDischDtm 
+   				WHERE 	SID = @SID 
+
+		   		UPDATE	ZrEnPr
+   				SET	prcdrDtm = @newPrcdrDtm
+   				WHERE 	SID = @SID 
+
+			   	UPDATE	ZrEnDx
+   				SET	dxDtm = @newDxDtm
+   				WHERE 	SID = @SID
+			  END
+
+			-- update Serv ---
+   			UPDATE	Serv
+	   		SET	startDtm = @newStartDtm,
+				endDtm = @newEndDtm,
+				reqDtm = @newReqDtm,
+				reqStartDtm = @newReqStartDtm,
+				reqEndDtm = @newReqEndDtm,
+				schedDtm = @newSchedDtm,
+				lastChgDtm = @newLastChgDtm
+			WHERE	SID = @SID and PID = @PID
+
+			-- update Status, which only has seqNum of 1 --
+	   		UPDATE	Status 
+   			SET	stsDtm = @newStsDtm 
+   			WHERE	SID = @SID and seqNum = 1   
+
+			FETCH sid_cur INTO @SID
+
+		   END	-- of @@sqlstatus=0, finished processing the block of SIDs
+
+		DEALLOCATE CURSOR sid_cur
+
+		COMMIT TRAN
+		CHECKPOINT
+
+		-- reset the @minSID and @maxSID
+		select @minSID = min(SID)  from Serv where PID = @PID  and SID > @maxSID
+
+  		set rowcount 100
+   		select @maxSID = SID  from Serv where PID = @PID and SID >= @minSID order by SID
+  		set rowcount 0
+
+	    END -- of (minSID < maxSID), finished processing all SIDs for the PID
+
+	-- update PatRes table -- 
+	UPDATE 	PatRes 
+	SET	lastPanicDtm =  dateadd(mi, @diffMaxResDtm, lastPanicDtm )
+	WHERE	PID = @PID and lastPanicDtm <> NULL
+
+	UPDATE 	PatRes 
+	SET	lastResDtm =  dateadd(mi, @diffMaxResDtm, lastResDtm )
+	WHERE	PID = @PID and lastResDtm <> NULL
+
+	FETCH pid_cur INTO @PID	
+
+  END   -- of pid_cursor, finished all PIDs
+
+GO
+
+
+--REVOKE ALL ON oaRefreshDtm FROM public
+--GO
+--GRANT EXEC ON oaRefreshDtm TO backend 
+--GO
+
+GRANT ALL ON oaRefreshDtm TO dbo
+GO    
