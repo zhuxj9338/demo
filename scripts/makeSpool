@@ -1,0 +1,48 @@
+#!/bin/ksh
+
+SPOOL_HOME='/tmp/spool'
+
+function mkSpoolDir {
+
+	SPOOLNAME=$SPOOL_HOME/$1
+
+	if [ ! -d $SPOOLNAME ]; then
+	   mkdir $SPOOL_HOME/$1
+	   echo "Created spool $1 ($SPOOLNAME)";
+	else
+		if [ -f $SPOOLNAME/.pid.job_runner ]; then
+			PID=`cat $SPOOLNAME/.pid.job_runner`
+			echo "Stopping old job runner ($PID)"
+			kill -TERM $PID
+			sleep 1
+		fi
+	fi
+
+	# Ensure ownership
+	USERGROUP=`echo $1 | awk -F\. '{ print $1":"$2}'`
+	USER=`echo $1 | awk -F\. '{ print $1}'`
+
+	# echo "CHOWN $USERGROUP";
+	chown $USERGROUP $SPOOLNAME
+
+	echo "Start JOB RUNNER on $1 as user $USER"
+	CMD="/global/vendor/apache/demo/scripts/job_runner $SPOOLNAME"
+	echo $CMD | su - $USER
+}
+
+######################## MAIN ########################
+
+if [ ! -x $SPOOL_HOME ]; then
+ mkdir $SPOOL_HOME
+ chmod a+rx $SPOOL_HOME
+fi
+
+if [ ! -d $SPOOL_HOME ]; then
+	echo "SPOOL ($SPOOL_HOME) Home does not exist"
+	exit 1
+fi
+
+for spoolName in "$@"; do
+	mkSpoolDir $spoolName
+done
+

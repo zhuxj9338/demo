@@ -1,17 +1,20 @@
 #!/usr/bin/perl
 #
 
-$MIN_UID=15;
-$MIN_GID=15;
+# Security Check
+#$MIN_UID=15;
+#$MIN_GID=15;
 
-if( $< < $MIN_UID | $( < $MIN_GID ) {
-        print "Must not run under a privileged account!\n";
-        exit 1;
-}
+#if( $< < $MIN_UID | $( < $MIN_GID ) {
+#        print "Must not run under a privileged account!\n";
+#        exit 1;
+#}
 
 
 use sigtrap;
 use Socket;
+
+require '/global/vendor/apache/demo/settings/settings.pl' || die ("Could not open cgi-lib.pl");
 
 ########################
 # Configurable options
@@ -20,15 +23,19 @@ use Socket;
 $BASENAME=`/bin/basename $0`;
 chop($BASENAME);
 
+$DIRNAME=`/usr/bin/dirname $0`;
+chop($DIRNAME);
+
 $HOME_DIR  = `pwd`;
 chop($HOME_DIR);
 
-$CFGFILE = "$HOME_DIR/$BASENAME.cfg";
-$PIDFILE = "$HOME_DIR/pid.$BASENAME";
-$LOGFILE = "$HOME_DIR/log.$BASENAME";
+$CFGFILE = "$DIRNAME/$BASENAME.cfg";
 
 $WORKDIR=shift(@ARGV);
 $WORKDIR  || die("Require 1 parameter (WORKDIR)");
+
+$PIDFILE = "$WORKDIR/.pid.$BASENAME";
+$LOGFILE = "$WORKDIR/.log.$BASENAME";
 
 # Default MAINLOOPDELAY
 $MAINLOOPDELAY=30;
@@ -77,6 +84,7 @@ unless (fork) { #This is the child
    *STDOUT = *LOGFILE;			# STDOUT to logfile
    *STDERR = *LOGFILE;			# STDERR to logfile
 	select((select(STDOUT), $|=1)[0]);              # force line by line flush
+	select((select(STDERR), $|=1)[0]);              # force line by line flush
 
    if( -f $PIDFILE ) {
      open(PFILE,"<$PIDFILE") || die("Could not open $PIDFILE ($!)\n");
@@ -107,7 +115,6 @@ unless (fork) { #This is the child
    print PFILE "$$\n";
    close(PFILE);
 
-
    ##
    # Execute Main Daemon Code
    ##
@@ -137,9 +144,53 @@ sub Daemon_Code {
  while(1) { #Daemon Loop
         print "DEAMON($$): MAINLOOP: SLEEP $MAINLOOPDELAY\n" if ($DEBUG >= 1);
         sleep($MAINLOOPDELAY);
+
+	opendir(wd,$WORKDIR);
+	while( $filename = readdir wd ) {
+		next if( $filename =~ /^\./ );
+		next if( $filename =~/^\../ );
+		next if( $filename =~ /^\.log\.$BASENAME/ );
+		next if( $filename =~ /^\.pid\.$BASENAME/ );
+		next if( $filename =~ /^CVS/ );
+		if( $filename =~ /^request\./ ) {
+			$ERROR=0;
+			runJob($filename);
+			if( ! $ERROR ) {
+				print "Job Scheduled, Removing request";
+				unlink $WORKDIR."/".$filename;
+			} else {
+				print "There was an error ($ERROR): $ERROR_STR\n";
+			}
+		}
+	}
+	closedir(wd);
  } #End Daemon Loop
 
 } #EndSub Daemon_Code
+
+sub runJob {
+
+	local($request) = @_;
+	my($requestfile,$requestcontent);
+	$requestfile = $WORKDIR."/".$request;
+
+	print "Schedule Request (".$request.")\n";
+
+	if( ! -f $AT )  {
+		$ERROR=10;
+		$ERROR_STR="Where is at ($AT)\n";
+	}
+
+	open(CMD,"|$AT -k -q b now ") || ( ($ERROR=1) && ($ERROR_STR=$!));
+
+	if( ! $ERROR ) {
+	$requestcontent = `cat $requestfile`;
+	print "Request Content ($requestfile):\n$requestcontent\n" if( $DEBUG >= 1 );
+	print CMD $requestcontent;
+	close(CMD);
+	}
+
+}
 
 
 sub load_config {
@@ -185,6 +236,7 @@ sub setdebug2 { $DEBUG=2; print "DEBUG: SET TO $DEBUG\n"; }
 sub exitdaemon {
  ($sig) = @_;
  print "SIGNAL($sig) - DO_EXIT{$sig}\n";
+ unlink $PIDFILE;
  exit $DO_EXIT{$sig};
 } #EndSub 
 
