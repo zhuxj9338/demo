@@ -1,0 +1,83 @@
+#!/usr/bin/perl
+
+require 'cgi-lib.pl' || die ("Could not open cgi-lib.pl");
+
+########################################################################
+$GWHOME="/home1/users/oacis/model/gateway";
+
+$LS='/bin/ls ';
+
+
+########################################################################
+
+&ReadParse();
+print &PrintHeader();
+
+if( $ENV{REQUEST_METHOD} eq "GET" ) {
+	&print_form1();
+} elsif( $ENV{REQUEST_METHOD} eq "POST" ) {
+	$event=$in{event};
+	if( $event eq "form1" ) {
+		&respond_form1();	
+	}
+} #EndPost
+
+exit(0);
+
+
+#################              #############################
+
+sub print_form1() {
+
+print <<EOH;
+<HTML>
+<BODY BGCOLOR=WHITE>
+<TABLE>
+<FORM ACTION="$ENV{SCRIPT_NAME}"  METHOD=POST NAME="form1">
+<INPUT TYPE="HIDDEN" NAME="event" value="form1">
+<TR><TH>Directory</TH><TD><INPUT TYPE=TEXT NAME="DIRNAME"></TD></TR>
+</FORM>
+</TABLE>
+<BODY>
+</HTML>
+EOH
+
+
+} #End Sub
+
+
+sub respond_form1() {
+
+print <<EOH;
+<HTML>
+<BODY BGCOLOR=WHITE>
+<H4>Listing $in{DIRNAME}</H4>
+<PRE>
+EOH
+
+if( ! &execute("$LS $in{DIRNAME}") ) {
+	print $result;
+} else {
+	print "Something wrong? ($error_code):\n$result\n";
+}
+
+print <<EOH;
+</PRE>
+<BODY>
+</HTML>
+EOH
+
+} #End Sub
+
+##
+# Will Execute a command, return 0 for Success, any other value for error
+# $result will contain the standard output and error of the executed command
+# $error_code will hold the error_code (0: Success, xxxx: for an error ...)
+##
+sub execute {
+ local($CMD) = shift(@_);
+ $result = `$CMD @_ 2>&1`;
+ if ( $? ) { $error_code = $? >> 8; return $error_code; }
+ else {  return 0; }
+} #EndSub Execute
+
