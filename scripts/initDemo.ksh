@@ -29,12 +29,12 @@ case "$1" in
 	;;
 esac
 
-if [ -f /export/home/oacis/builder/demo/scripts/named ]; then
- /export/home/oacis/builder/demo/scripts/named $1
+if [ -f /global/vendor/apache/demo/scripts/named ]; then
+ /global/vendor/apache/demo/scripts/named $1
 fi
 
-if [ -f /export/home/oacis/builder/demo/scripts/apache ]; then
- /export/home/oacis/builder/demo/scripts/apache $1
+if [ -f /global/vendor/apache/demo/scripts/apache ]; then
+ /global/vendor/apache/demo/scripts/apache $1
 fi
 
 exit 0
