@@ -55,8 +55,6 @@ if( $ENV{SPOOL_HOME} ) {
 $GW_SPOOL="$SPOOL_HOME/gwmodel.oacis";
 $ROOT_SPOOL="$SPOOL_HOME/root.other";
 
--d $SPOOL || die("No Spool Directory Found ($SPOOL)\n");
-
 
 ##################### FUNCTIONS ##############
 
@@ -76,10 +74,19 @@ sub getNextSpoolNum() {
 }
 
 sub pushSpoolRequest() {
+
 	my($WORKDIR,$NUM,$CONTENT) = @_;
 	my($filename);
+
+	if( ! -d $WORKDIR )  {
+	    $ERRORSTR="<FONT COLOR=RED>No Spool Directory Found ($WORKDIR)\nPlease Ensure Spools are running (should be started when server is started)</FONT>";
+	    return 0;
+	}
+
 	$filename="$WORKDIR/request.$NUM";
         open(RQ,">$filename");
 	print RQ $CONTENT;
 	close(RQ);
+	return 1;
+
 }
