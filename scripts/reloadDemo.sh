@@ -44,7 +44,7 @@ fi
 
 LOG_FILE=$DEMO_HOME/log/reload.log
 
-BB_FILES=
+BB_FILES="cma_orders.bb cma_observ?.bb cma_adt.bb"
 
 
 # Start the gateway
@@ -213,3 +213,10 @@ fi
 
 # run everything
 reloadDemo > $LOG_FILE 2>&1
+
+sleep 5
+
+if [ -f $STATUS_FILE ]; then
+   rm $STATUS_FILE
+fi
+
