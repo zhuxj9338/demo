@@ -83,6 +83,13 @@ sub pushSpoolRequest() {
 	    return 0;
 	}
 
+	$PIDFILE="$WORKDIR/.pid.job_runner";
+
+	if( ! -f $PIDFILE )  {
+	    $ERRORSTR="<FONT COLOR=RED>Will not Schedule Job: Job runner is not functioning (Missing pidfile: $PIDFILE)</FONT>";
+	    return 0;
+	}
+
 	$filename="$WORKDIR/request.$NUM";
         open(RQ,">$filename");
 	print RQ $CONTENT;
