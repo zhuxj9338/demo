@@ -6,7 +6,7 @@
 
 SPOOL_HOME='/tmp/spool'; export SPOOL_HOME
 
-SPOOLS="gwmodel.oacis root.other"; export SPOOLS
+SPOOLS="gwmodel.oacis root.other appsrv.oacis"; export SPOOLS
 
 DEMO_HOME=/global/vendor/apache/demo; export DEMO_HOME
 
