@@ -49,23 +49,34 @@ BB_FILES="cma_orders.bb cma_observ?.bb cma_adt.bb"
 
 # Start the gateway
 function startGateway {
-	su - gwmodel -c "ipc.clean"
-	su - gwmodel -c "ProcCtl STARTUP" 
+	setStatus "WAITING For Gateway Startup"
+	su - gwmodel -c "gwStart"
+#	su - gwmodel -c "ipc.clean"
+#	su - gwmodel -c "ProcCtl STARTUP" 
 }
 
 # Stop the gateway
 function stopGateway {
+	setStatus "WAITING For Gateway Shutdown"
 	su - gwmodel -c "ipcDriver ProcCtl SHUTDOWN" 
 }
 
 # Start Catalina
 function startCatalina {
-	su - appsrv -c $CATALINA_HOME/bin/startup.sh
+	$DEMO_HOME/scripts/catalina start
 }
 
 # Stop Catalina
 function stopCatalina {
-	su - appsrv -c $CATALINA_HOME/bin/shutdown.sh
+	$DEMO_HOME/scripts/catalina stop
+}
+
+function startJabber {
+	$DEMO_HOME/scripts/jabber start
+}
+
+function stopJabber {
+	$DEMO_HOME/scripts/jabber stop
 }
 
 # Start Sybase
@@ -74,6 +85,7 @@ function startSybase {
 	/bin/true
 	while [ $? == 0 ]
 	do
+		setStatus "WAITING For Sybase Startup"
 		sleep 5
 		echo "Trying to connect to database"
 		doSaCommand "login attempt" "use modelOdr\ngo\nselect getdate()" | /usr/xpg4/bin/grep -Eq -e 'CT-LIBRARY error' -e 'please wait and try again'
@@ -156,6 +168,12 @@ function reloadDemo {
 	# Step 2: Stop catalina
 	setStatus "STOPPING Catalina"
 	stopCatalina
+
+	# Step 2.1: Stop catalina
+	setStatus "STOPPING Jabber"
+	stopJabber
+
+
 	
 	# Step 3: restart Sybase
 	setStatus "STOPPING Sybase"
@@ -189,7 +207,11 @@ function reloadDemo {
 	setStatus "STARTING Gateway"
 	startGateway
 	
-	# Step 9: restart Catalina
+	# Step 9: restart Jabber
+	setStatus "STARTING Jabber"
+	startJabber
+
+	# Step 9.1: restart Catalina
 	setStatus "STARTING Catalina"
 	startCatalina
 	

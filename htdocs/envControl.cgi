@@ -35,39 +35,40 @@ $EVENT=$in{EVENT};
                 "REBOOT",
 		"HALT",
 		"RELOAD",
-		"SHOW_RELOAD_STATUS"
+		"SHOW_RELOAD_STATUS",
+		"JABBER_START",
+		"JABBER_STOP"
 		 );
 
 %VALID_EVENTS= (
-		"GATEWAY_START","Start the Gateway",
-
-		"GATEWAY_STOP","Stop the Gateway",
 
 		"APPSRV_START","Start the Application Server",
+		"CONFIRMED_APPSRV_START","Start the Application Server",
 
 		"APPSRV_STOP","Stop the Application Server",
-
 		"CONFIRMED_APPSRV_STOP","Stop the Application Server",
-
-		"CONFIRMED_APPSRV_START","Start the Application Server",
 
 		"SHOW_RELOAD_STATUS","Reload Status",
 
                 "REBOOT","Reboot the Server",
-
-		"HALT","Shutdown the Server",
-
-		"RELOAD","Reload and Reset The Demo Environment",
-
                 "CONFIRMED_REBOOT","Server Reboot",
 
+		"HALT","Shutdown the Server",
 		"CONFIRMED_HALT","Server Shutdown",
 
+		"RELOAD","Reload and Reset The Demo Environment",
 		"CONFIRMED_RELOAD","Demo data reload",
 
-		"CONFIRMED_GATEWAY_STOP","Stop the Gateway",
+		"JABBER_START","Start the Jabber Instant Messaging Server",
+		"JABBER_STOP","Stop the Jabber Instant Messaging Server",
+		"CONFIRMED_JABBER_START","Start the Jabber Instant Messaging Server",
+		"CONFIRMED_JABBER_STOP","Stop the Jabber Instant Messaging Server",
 
+		"GATEWAY_START","Start the Gateway",
+		"GATEWAY_STOP","Stop the Gateway",
+		"CONFIRMED_GATEWAY_STOP","Stop the Gateway",
 		"CONFIRMED_GATEWAY_START","Start the Gateway"
+
 		 );
 
 %EVENT_ACTION= (
@@ -79,6 +80,9 @@ $EVENT=$in{EVENT};
 		"APPSRV_START"," &confirmEvent()",
 		"APPSRV_STOP", "&confirmEvent()",
 
+		"JABBER_START"," &confirmEvent()",
+		"JABBER_STOP", "&confirmEvent()",
+
                 "REBOOT",	"&confirmEvent()",
 		"HALT",		"&confirmEvent()",
 		"RELOAD",	"&confirmEvent()",
@@ -89,8 +93,10 @@ $EVENT=$in{EVENT};
 		"CONFIRMED_GATEWAY_START"," &runJob(\$GW_SPOOL, 'gwStart');",
 		"CONFIRMED_GATEWAY_STOP", " &runJob(\$GW_SPOOL,'ipcDriver ProcCtl SHUTDOWN');",
 
-		"CONFIRMED_REBOOT","&runJob(\$ROOT_SPOOL,'/usr/sbin/init 6');",
+		"CONFIRMED_JABBER_START","&runJob(\$ROOT_SPOOL,'/global/vendor/apache/demo/scripts/jabber start');",
+		"CONFIRMED_JABBER_STOP","&runJob(\$ROOT_SPOOL,'/global/vendor/apache/demo/scripts/jabber stop');",
 
+		"CONFIRMED_REBOOT","&runJob(\$ROOT_SPOOL,'/usr/sbin/init 6');",
 		"CONFIRMED_HALT","&runJob(\$ROOT_SPOOL,'/usr/sbin/init 0');",
 
 		"CONFIRMED_RELOAD","&CONFIRMED_RELOAD();"
@@ -98,14 +104,14 @@ $EVENT=$in{EVENT};
 		 );
 
 %EVENT_TEXT= (
-		"APPSRV_STOP", "Stop the vOacis Application Server (CATALINA)",
-		"APPSRV_START", "Start the vOacis Application Server (CATALINA)",
+		"APPSRV_STOP", "<B>STOP</B> the vOacis Application Server (CATALINA)",
+		"APPSRV_START", "<B>START</B> the vOacis Application Server (CATALINA)",
 		"SHOW_RELOAD_STATUS","Displays the Status of a Data Reload in progress",
-                "GATEWAY_STOP","This will STOP the gateway. No further transaction can get into the database.",
-                "GATEWAY_START","This will START the gateway. Transactions CAN go to the database.",
-                "REBOOT","This will cause the Server to shutdown and restart.",
-		"HALT","This will cause the Server to shutdown and NOT restart.\nThis is the safe procedure to power off the server.\nPlease wait a couple of minutes before turning power OFF.",
-		"RELOAD","This will cause all the data to be reset.\nIt will go back to the same state as when installed."
+                "GATEWAY_STOP","This will <B>STOP</B> the gateway. No further transaction can get into the database.",
+                "GATEWAY_START","This will <B>START</B> the gateway. Transactions CAN go to the database.",
+                "REBOOT","This will cause the Server to <B>SHUTDOWN and RESTART</B>.",
+		"HALT","This will cause the Server to <B>SHUTDOWN</B> and <B><U>_NOT_</U> RESTART</B>.\nThis is the safe procedure to power off the server.\nPlease wait a couple of minutes before turning power OFF.",
+		"RELOAD","This will cause all the data to be reset.\nIt will go back to the same state as when installed.\n<B>MAKE SURE THAT ALL WORKSTATIONS HAVE STOPPED USING THE APPLICATION BEFORE PROCEEDING</B>\n"
 		 );
 
 ##
@@ -275,13 +281,13 @@ sub CONFIRMED_RELOAD {
 $URL ="$ENV{SCRIPT_NAME}?EVENT=SHOW_RELOAD_STATUS";
 $ANCHOR="<A HREF='$URL'>$VALID_EVENTS{SHOW_RELOAD_STATUS}</A>";
 
-if( -f $STATUS_FILE ) {
+if( -f $RELOAD_STATUS_FILE ) {
  $msg="<H4>REALOD STATUS FILE EXISTS<H4>";
  $msg.="Please check that there is Reload in Progress: $ANCHOR ";
  $meta="<META HTTP-EQUIV=\"refresh\" content=\"10;URL=$URL\">";
 } else {
 
- $CMD="$RELOAD_DEMO $STATUS_FILE\n";
+ $CMD="$RELOAD_DEMO $RELOAD_STATUS_FILE\n";
  $next=&getNextSpoolNum($ROOT_SPOOL);
  &pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
 
@@ -315,11 +321,15 @@ sub RELOAD_STATUS {
 $date = `date`;
 chomp($date);
 
+if( -f $RELOAD_LOG_FILE ) {
+ $RELOAD_LOG=`tail $RELOAD_LOG_FILE`;
+ chomp($RELOAD_LOG);
+}
 
-if( -f $STATUS_FILE ) {
+if( -f $RELOAD_STATUS_FILE ) {
 
 
-	$status=`cat $STATUS_FILE`;
+	$status=`cat $RELOAD_STATUS_FILE`;
 	chomp($status);
 	if( $status =~ /STARTED/ ) {
 		$STS = "COMPLETED";
@@ -328,7 +338,7 @@ if( -f $STATUS_FILE ) {
 		$msg .= "<HR ALIGN=LEFT WIDTH=50%>$status\n<HR ALIGN=LEFT WIDTH=50%>";
 		$msg .= "Please go ahead and use the system.";
 
-		$CMD="rm $STATUS_FILE\n";
+		$CMD="rm $RELOAD_STATUS_FILE\n";
 		$next=&getNextSpoolNum($ROOT_SPOOL);
 		&pushSpoolRequest($ROOT_SPOOL,$next,$CMD);
 	} else {
@@ -347,12 +357,16 @@ if( -f $STATUS_FILE ) {
 	$msg ="<B>Please Wait until the reload is COMPLETED</B><BR>";
 	$msg .= "\nCurrent status ($date)";
 	$msg .= "<HR ALIGN=LEFT WIDTH=50%>$status\n<HR ALIGN=LEFT WIDTH=50%>";
+	
+
 	$URL ="$ENV{SCRIPT_NAME}?EVENT=SHOW_RELOAD_STATUS&LAST_COUNT=$count&LAST_STATUS=$LSTATUS";
 	$meta="<META HTTP-EQUIV=\"refresh\" content=\"4;URL=$URL\">";
 
 	 for($i=0; $i < $count; $i++) {
 		$msg .= "X";
 	 }
+
+	$msg .= "\n<BR><HR ALIGN=LEFT WIDTH=70%>$RELOAD_LOG\n<HR ALIGN=LEFT WIDTH=70%>" if ( $RELOAD_LOG );
 
 	}
 } else {

@@ -28,7 +28,8 @@ $TEMPLATE_DIR = "$SAMPLEDATA_HOME/$SAMPLE_PROJECT/templates";
 
 $RESULT_DIR   = $GWHOME."/data";
 
-$STATUS_FILE="/tmp/envcontrol.status";
+$RELOAD_STATUS_FILE="/tmp/envcontrol.status";
+$RELOAD_LOG_FILE="/global/vendor/apache/demo/log/reload.log";
 
 ##
 # Commands 
@@ -42,6 +43,7 @@ $LS='/bin/ls ';
 
 $runGwProc="/global/vendor/apache/demo/scripts/runGwProc ";
 $RELOAD_DEMO="/global/vendor/apache/demo/scripts/reloadDemo.sh ";
+
 
 $INIT="/usr/sbin/init ";
 
