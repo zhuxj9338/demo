@@ -1,0 +1,57 @@
+#!/bin/ksh
+
+# if executed under the Bourne shell, revert to ksh since the appsrv.profile won't work otherwise
+if ( set -o vi >/dev/null 2>&1 )
+then
+	true
+else
+	/bin/ksh $0 "$@"
+fi
+
+if [ -z $GLOBAL_HOME ]; then
+  	GLOBAL_HOME=/global/vendor; export GLOBAL_HOME
+fi
+
+
+APPSRV_HOME=${GLOBAL_HOME}/apache
+APPSRV_USER="appsrv"
+
+if [ -f ${APPSRV_HOME}/appsrv.profile ]; then
+. $APPSRV_HOME/appsrv.profile
+else
+  echo "No Application Server Settings are loaded, the jabber server will not function properly"
+  exit 0
+fi
+
+# startup / shutdown
+
+	case "$1" in
+		start)
+
+			##
+			# Start the Jabber Server
+			##
+			if [ -f $JABBER_HOME/bin/jabberd ]; then
+				su - ${APPSRV_USER} -c " $JABBER_HOME/bin/jabberd -H $JABBER_HOME -c $JABBER_HOME/jabber.xml -h ${HOSTNAME} -B"
+			fi
+
+			 exit 0;
+			;;
+	
+	
+		stop)
+			#
+			# Stop Jabber
+			#
+			if [ -f $JABBER_HOME/jabber.pid ]; then
+				kill -TERM `cat $JABBER_HOME/jabber.pid`
+				rm $JABBER_HOME/jabber.pid
+			fi
+	
+			exit 0
+			;;
+
+	esac
+
+exit 0
+

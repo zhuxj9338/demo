@@ -1,0 +1,259 @@
+#!/usr/bin/perl
+#
+
+# Security Check
+#$MIN_UID=15;
+#$MIN_GID=15;
+
+#if( $< < $MIN_UID | $( < $MIN_GID ) {
+#        print "Must not run under a privileged account!\n";
+#        exit 1;
+#}
+
+
+use sigtrap;
+use Socket;
+
+require '/global/vendor/apache/demo/scripts/common.pl'
+	|| die ("Could not open common.pl");
+
+########################
+# Configurable options
+########################
+
+$BASENAME=`/bin/basename $0`;
+chop($BASENAME);
+
+$DIRNAME=`/usr/bin/dirname $0`;
+chop($DIRNAME);
+
+$HOME_DIR  = `pwd`;
+chop($HOME_DIR);
+
+$CFGFILE = "$DIRNAME/$BASENAME.cfg";
+
+$WORKDIR=shift(@ARGV);
+$WORKDIR  || die("Require 1 parameter (WORKDIR)");
+
+$PIDFILE = "$WORKDIR/.pid.$BASENAME";
+$LOGFILE = "$WORKDIR/.log.$BASENAME";
+
+# Default MAINLOOPDELAY
+$MAINLOOPDELAY=30;
+
+%month = (
+         0,"Jan",
+         1,"Feb",
+         2,"Mar",
+         3,"Apr",
+         4,"May",
+         5,"Jun",
+         6,"Jul",
+         7,"Aug",
+         8,"Sep",
+         9,"Oct",
+         10,"Nov",
+         11,"Dec"
+        );
+
+%DO_EXIT = ('QUIT', 0,
+				'TERM', 0,
+				'INT', 0,
+				'ALRM', 0
+			 );
+
+$BSD = -f '/vmunix';
+$PS_CMD = $BSD ? "ps -auxww" : "ps -ef";
+
+
+###########################
+#  Main Code, Start Daemon
+###########################
+
+unless (fork) { #This is the child
+  unless(fork) { #This is the grandchild
+   sleep 1 until getppid == 1;  # Sleep 1 second intervals  until adopted by init(1)
+   
+   ##
+   # From Here on, this is Deamon Code
+   ##
+
+   ##
+   # Open The Logfile (Append), set all IO to go to logfile
+   ##
+   open(LOGFILE,">>$LOGFILE") || die("Could not open logfile $LOGFILE: $!");
+   *STDOUT = *LOGFILE;			# STDOUT to logfile
+   *STDERR = *LOGFILE;			# STDERR to logfile
+	select((select(STDOUT), $|=1)[0]);              # force line by line flush
+	select((select(STDERR), $|=1)[0]);              # force line by line flush
+
+   if( -f $PIDFILE ) {
+     open(PFILE,"<$PIDFILE") || die("Could not open $PIDFILE ($!)\n");
+     $PID=<PFILE>;
+     chop($PID);
+     close(PFILE);
+
+     open(PS,"$PS_CMD|") || die("Could not open $PS_CMD ($!)\n");
+     $title=<PS>;
+     while(<PS>) {
+       chop;
+       ($user,$pid) = split();
+       if( $pid eq $PID ) { $pidfound=1; }
+     } #EndWhile
+     close(PS);
+     
+   } #EndIf
+
+   if( $pidfound ) {
+     print "ERROR : ANOTHER DEAMON IS RUNNING  PID($PID)\n";
+     exit(1);
+   }
+
+   ##
+   # Register our PID
+   ##
+   open(PFILE,">$PIDFILE") || die("Could not open pid file $PIDFILE: $!\n");
+   print PFILE "$$\n";
+   close(PFILE);
+
+   ##
+   # Execute Main Daemon Code
+   ##
+   &Daemon_Code();
+
+ } #EndUnless Nested
+ exit(0); # Exit Child
+} #EndUnless Parent
+ exit(0); # Exit Parent
+
+
+######################################
+# All SubRoutines
+######################################
+
+
+sub Daemon_Code {
+
+  &load_config();	# Load Configuration (Also Connect to DB)
+  &set_sigs();	# Set Signal Handling
+
+  my $date = `date`;
+  chop($date);
+
+ $last_status = 'RUNNING';
+
+ while(1) { #Daemon Loop
+        # print "DEAMON($$): MAINLOOP: SLEEP $MAINLOOPDELAY\n" if ($DEBUG >= 2);
+        sleep($MAINLOOPDELAY);
+
+	opendir(wd,$WORKDIR);
+	while( $filename = readdir wd ) {
+		next if( $filename =~ /^\./ );
+		next if( $filename =~/^\../ );
+		next if( $filename =~ /^\.log\.$BASENAME/ );
+		next if( $filename =~ /^\.pid\.$BASENAME/ );
+		next if( $filename =~ /^CVS/ );
+		if( $filename =~ /^request\./ ) {
+			$ERROR=0;
+			runJob($filename);
+			if( ! $ERROR ) {
+				print "Job Scheduled, Removing request";
+				unlink $WORKDIR."/".$filename;
+			} else {
+				print "There was an error ($ERROR): $ERROR_STR\n";
+			}
+		}
+	}
+	closedir(wd);
+ } #End Daemon Loop
+
+} #EndSub Daemon_Code
+
+sub runJob {
+
+	local($request) = @_;
+	my($requestfile,$requestcontent);
+	$requestfile = $WORKDIR."/".$request;
+
+	print "Schedule Request (".$request.")\n";
+
+	if( ! -f $AT )  {
+		$ERROR=10;
+		$ERROR_STR="Where is at ($AT)\n";
+	}
+
+	open(CMD,"|$AT -k -q b now ") || ( ($ERROR=1) && ($ERROR_STR=$!));
+
+	if( ! $ERROR ) {
+	$requestcontent = `cat $requestfile`;
+	print "Request Content ($requestfile):\n$requestcontent\n" if( $DEBUG >= 1 );
+	print CMD $requestcontent;
+	close(CMD);
+	}
+
+}
+
+
+sub load_config {
+
+ print "LOAD CONFIG: $CFGFILE\n";
+
+ open(CFG,"<$CFGFILE") || die("Cannot Load cfgfile ($CFGFILE): $!\n");
+ while($line = <CFG>) {
+   if( ! ($line =~ /^#/) ) {
+     eval "$line";
+   } #EndIF
+ } #EndWhile
+
+ return;
+} #EndSub load_config
+
+sub set_sigs {
+
+if( $DEBUG >= 2 ) {
+ foreach $sig (keys %SIG) {
+    print "CURRENT - $sig - $SIG{$sig}\n";
+    $SIG{$sig}="donothing" if( $DEBUG >= 2 );
+ } }
+
+ $SIG{'QUIT'} = 'exitdaemon';
+ $SIG{'TERM'} = 'exitdaemon';
+ $SIG{'INT'}  = 'exitdaemon';
+ $SIG{'ALRM'}  = 'donothing';
+ $SIG{'HUP'}  = 'load_config';
+ $SIG{'USR1'}  = 'setdebug1';
+ $SIG{'USR2'}  = 'setdebug2';
+
+if( $DEBUG >= 2 ) {
+ foreach $sig (keys %SIG) {
+    print "NEW - $sig - $SIG{$sig}\n";
+ } }
+
+ print "Signal Handling is Set\n" if( $DEBUG >= 1 );
+
+} #Set Signals
+
+sub setdebug1 { $DEBUG=1; print "DEBUG: SET TO $DEBUG\n"; }
+sub setdebug2 { $DEBUG=2; print "DEBUG: SET TO $DEBUG\n"; }
+
+sub exitdaemon {
+ ($sig) = @_;
+ print "SIGNAL($sig) - DO_EXIT{$sig}\n";
+ unlink $PIDFILE;
+ exit $DO_EXIT{$sig};
+} #EndSub 
+
+sub donothing { ($sig) = @_; print "SIGNAL: $sig DONOTHING\n"; return; }
+
+sub bynumber { $a <=> $b; }
+
+sub execute {
+
+local($CMD) = shift(@_);
+
+$error = `$CMD @_ 2>&1`;
+if ( $? ) { $ec = $? >> 8; print "ERROR ($ec) : $error\n"; return 1; }
+else { print "Success :\n\t( $CMD @_ )\n\n$error"; return 0; }
+
+} #EndSub Execute
+

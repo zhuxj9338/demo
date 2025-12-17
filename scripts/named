@@ -1,0 +1,31 @@
+#!/bin/ksh
+
+# startup / shutdown
+
+case "$1" in
+	start)
+
+		if [ -f /usr/local/named/sbin/named ]; then
+			/usr/local/named/sbin/named
+		fi
+
+		 exit 0;
+	;;
+	
+	stop)
+		if [ -f /usr/local/named/sbin/named -a -f /usr/local/named/etc/named.pid ]; then
+			kill -TERM `cat /usr/local/named/etc/named.pid`
+		fi
+	
+	exit 0
+	;;
+
+	*)
+	echo "$0 [ start | stop ]"
+	exit 0
+	;;
+
+esac
+
+exit 0
+

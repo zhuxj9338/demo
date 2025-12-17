@@ -1,0 +1,89 @@
+#!/bin/ksh
+
+LIST="ZrRd ZrAl ZrEn ZrEnPr ZrEnDx Serv Status PatRes"
+DATA="/tmp/oaRefreshDtmData/"
+
+function unload {
+ print "Backup $1 to $2\n"
+ if [ ! -f $2 ]; then
+   defncopy -U $DB_INIT_USER -P $DB_INIT_PWD out $2 $DB_INIT_DB dbo.$1 
+
+
+ fi
+
+} #EndFunction
+
+function load {
+ print "Restore $1\n"
+ if [ -f $1 ]; then
+   defncopy -U $DB_INIT_USER -P $DB_INIT_PWD in $1 $DB_INIT_DB 
+ fi
+} #EndFunction
+
+function drop {
+
+	BACKUP="${DATA}$2"
+
+	if [ -f $BACKUP ]; then
+
+	print "Dropping $1 $2\n"
+
+print "
+IF EXISTS (SELECT name
+        FROM sysobjects
+        WHERE name = '$2')
+        BEGIN
+                DROP $1 $2
+		SELECT 'DROPPPED $1'
+        END
+GO
+" | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
+
+	else
+		print "WILL NOT DROP ($2) As there is NO Backup ($BACKUP)"
+	fi
+
+}
+
+function beforeRefresh {
+ for entry in $LIST; do
+
+  unload "${entry}UTrg" "$DATA${entry}UTrg"
+  drop trigger "${entry}UTrg"
+
+  unload "${entry}ITrg" "$DATA${entry}ITrg"
+  drop trigger "${entry}ITrg"
+
+ done
+}
+
+function afterRefresh {
+ for entry in $LIST; do
+  load "$DATA${entry}UTrg"
+  load "$DATA${entry}ITrg"
+ done
+}
+
+
+function doRefresh {
+	beforeRefresh
+
+	print "Loading Stored Procedure oaRefreshDtm";
+	( cat /global/vendor/apache/demo/scripts/oaRefreshDtm.syp; echo "\nGO\n" ) | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
+
+	print "Running oaRefreshDtm\n";
+	echo "exec oaRefreshDtm\ngo\n" | isql -U $DB_INIT_USER -P $DB_INIT_PWD 
+	print "Completed oaRefreshDtm\n";
+
+	afterRefresh
+}
+
+########################## MAIN #########################
+
+if [ ! -d $DATA ]; then
+ mkdir $DATA
+fi
+
+doRefresh
+
+

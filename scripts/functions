@@ -1,0 +1,85 @@
+#!/bin/ksh
+
+function stopSpool {
+
+	checkSpoolHome
+
+	if [ -z $1 ]; then
+		echo "Require Spool name"
+		return
+	fi
+
+	SPOOLNAME=$1
+	USER=`echo $SPOOLNAME | awk -F\. '{ print $1}'`
+
+	SPOOLDIR=$SPOOL_HOME/$SPOOLNAME
+
+	if [ -f $SPOOLDIR/.pid.job_runner -a -s $SPOOLDIR/.pid.job_runner ]; then
+		PID=`cat $SPOOLDIR/.pid.job_runner`
+       		CONFIRM=`ps -ef | grep $USER | grep $PID | grep -v grep | awk '{ print $2 }'`
+
+		if [ $PID = $CONFIRM ]; then
+		   echo "Stopping Job Runner In Spool $SPOOLNAME for User $USER PID ($PID)"
+		   kill -TERM $PID
+		   sleep 1
+		fi
+	fi
+	
+} #EndFunction
+
+function makeSpool {
+	checkSpoolHome
+
+	if [ -z $1 ]; then
+		echo "Require Spool name"
+		return
+	fi
+
+	SPOOLNAME=$1
+	SPOOLDIR=$SPOOL_HOME/$SPOOLNAME
+
+	USERGROUP=`echo $SPOOLNAME | awk -F\. '{ print $1":"$2}'`
+	USER=`echo $SPOOLNAME | awk -F\. '{ print $1}'`
+
+	if [ ! -d $SPOOLDIR ]; then
+	   mkdir $SPOOLDIR
+	   echo "Created spool $SPOOLNAME ($SPOOLDIR)";
+	else
+	   stopSpool $SPOOLNAME $USER
+	fi
+
+
+	# Ensure ownership
+	# echo "CHOWN $USERGROUP";
+	chown $USERGROUP $SPOOLDIR
+	chmod ga+rwx $SPOOLDIR
+
+	echo "Start JOB RUNNER on $SPOOLNAME as user $USER"
+	CMD="/global/vendor/apache/demo/scripts/job_runner $SPOOLDIR"
+	echo $CMD | su - $USER
+} #EndFunction
+
+function checkSpoolHome {
+
+	if [ -z $SPOOL_HOME ]; then
+		echo "SPOOL_HOME Environment variable is required"
+		return
+	fi
+
+	if [ ! -x $SPOOL_HOME ]; then
+		mkdir $SPOOL_HOME
+		chmod a+rx $SPOOL_HOME
+	fi
+
+	if [ ! -d $SPOOL_HOME ]; then
+       	 	echo "SPOOL ($SPOOL_HOME) Home does not exist"
+		return
+	fi
+
+} #EndFunction
+
+# Export these functions
+
+typeset -x -f checkSpoolHome
+typeset -x -f stopSpool
+typeset -x -f makeSpool
